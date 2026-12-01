@@ -13,7 +13,12 @@ self.addEventListener('fetch', (event) => {
   const { request } = event
   if (request.method !== 'GET') return
   const url = new URL(request.url)
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/_clerk')) return
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/__clerk') ||
+    url.pathname.startsWith('/_clerk')
+  )
+    return
 
   event.respondWith(
     caches.match(request).then((cached) => {
