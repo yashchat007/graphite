@@ -2,7 +2,8 @@ import { clerkFrontendApiProxy } from '@clerk/backend/proxy'
 import type { IncomingMessage, ServerResponse } from 'http'
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 
-const PROXY_PATH = '/_clerk'
+export const CLERK_PROXY_PATHS = ['/__clerk', '/_clerk'] as const
+export const CLERK_DEFAULT_PROXY_PATH = '/__clerk'
 
 const FORWARD_HEADERS = new Set([
   'accept',
@@ -48,13 +49,24 @@ function appendForwardedHeader(headers: Headers, name: string, value: string): v
   headers.set(name, value)
 }
 
-function buildProxyUrl(req: IncomingMessage, pathSuffix: string, search: string): string {
+function proxyPathFromMount(mount: unknown): string {
+  if (mount === '_clerk') return '/_clerk'
+  if (mount === '__clerk') return '/__clerk'
+  return CLERK_DEFAULT_PROXY_PATH
+}
+
+function buildProxyUrl(
+  req: IncomingMessage,
+  proxyPath: string,
+  pathSuffix: string,
+  search: string,
+): string {
   const hostHeader = req.headers['x-forwarded-host'] ?? req.headers.host
   const host = Array.isArray(hostHeader) ? hostHeader[0] : hostHeader
   const protoHeader = req.headers['x-forwarded-proto']
   const proto =
     (Array.isArray(protoHeader) ? protoHeader[0] : protoHeader)?.split(',')[0]?.trim() ?? 'https'
-  const path = pathSuffix ? `${PROXY_PATH}/${pathSuffix}` : PROXY_PATH
+  const path = pathSuffix ? `${proxyPath}/${pathSuffix}` : proxyPath
   return `${proto}://${host}${path}${search}`
 }
 
@@ -68,24 +80,63 @@ function pickHeader(req: IncomingMessage, ...names: string[]): string | undefine
   return undefined
 }
 
-function pathFromOriginalUrl(originalUrl: string | undefined): { suffix: string; search: string } {
-  if (!originalUrl) return { suffix: '', search: '' }
+function pathFromOriginalUrl(originalUrl: string | undefined): {
+  suffix: string
+  search: string
+  proxyPath: string
+} {
+  if (!originalUrl) {
+    return { suffix: '', search: '', proxyPath: CLERK_DEFAULT_PROXY_PATH }
+  }
   try {
     const parsed = originalUrl.startsWith('http')
       ? new URL(originalUrl)
       : new URL(originalUrl, 'https://placeholder.local')
-    if (!parsed.pathname.startsWith(`${PROXY_PATH}/`) && parsed.pathname !== PROXY_PATH) {
-      return { suffix: '', search: '' }
+    for (const proxyPath of CLERK_PROXY_PATHS) {
+      if (parsed.pathname === proxyPath || parsed.pathname.startsWith(`${proxyPath}/`)) {
+        const suffix =
+          parsed.pathname === proxyPath
+            ? ''
+            : parsed.pathname.slice(`${proxyPath}/`.length)
+        return { suffix, search: parsed.search, proxyPath }
+      }
     }
-    const suffix =
-      parsed.pathname === PROXY_PATH ? '' : parsed.pathname.slice(`${PROXY_PATH}/`.length)
-    return { suffix, search: parsed.search }
   } catch {
-    return { suffix: '', search: '' }
+    /* fall through */
   }
+  return { suffix: '', search: '', proxyPath: CLERK_DEFAULT_PROXY_PATH }
 }
 
-function resolvePathAndSearch(req: VercelRequest): { pathSuffix: string; search: string } {
+function pathFromRequestUrl(url: string | undefined): {
+  suffix: string
+  search: string
+  proxyPath: string
+} | null {
+  if (!url) return null
+  try {
+    const parsed = new URL(url, 'https://placeholder.local')
+    for (const proxyPath of CLERK_PROXY_PATHS) {
+      if (parsed.pathname === proxyPath || parsed.pathname.startsWith(`${proxyPath}/`)) {
+        const suffix =
+          parsed.pathname === proxyPath
+            ? ''
+            : parsed.pathname.slice(`${proxyPath}/`.length)
+        return { suffix, search: parsed.search, proxyPath }
+      }
+    }
+  } catch {
+    return null
+  }
+  return null
+}
+
+function resolvePathSearchAndProxy(req: VercelRequest): {
+  pathSuffix: string
+  search: string
+  proxyPath: string
+} {
+  let proxyPath = proxyPathFromMount(req.query.clerkMount)
+
   const pathParam = req.query.path ?? req.query.clerkPath
   let pathSuffix = Array.isArray(pathParam)
     ? pathParam.join('/')
@@ -95,7 +146,7 @@ function resolvePathAndSearch(req: VercelRequest): { pathSuffix: string; search:
 
   const searchParams = new URLSearchParams()
   for (const [key, value] of Object.entries(req.query)) {
-    if (key === 'path' || key === 'clerkPath') continue
+    if (key === 'path' || key === 'clerkPath' || key === 'clerkMount') continue
     if (value === undefined) continue
     if (Array.isArray(value)) {
       for (const item of value) searchParams.append(key, item)
@@ -105,22 +156,23 @@ function resolvePathAndSearch(req: VercelRequest): { pathSuffix: string; search:
   }
   let search = searchParams.toString() ? `?${searchParams.toString()}` : ''
 
-  if (!pathSuffix) {
-    const fromOriginal = pathFromOriginalUrl(
-      pickHeader(req, 'x-vercel-original-url', 'x-original-url', 'x-matched-path'),
-    )
-    pathSuffix = fromOriginal.suffix
+  const fromOriginal = pathFromOriginalUrl(
+    pickHeader(req, 'x-vercel-original-url', 'x-original-url', 'x-matched-path'),
+  )
+  if (fromOriginal.suffix || fromOriginal.search) {
+    pathSuffix = pathSuffix || fromOriginal.suffix
+    proxyPath = fromOriginal.proxyPath
     if (!search && fromOriginal.search) search = fromOriginal.search
   }
 
-  if (!pathSuffix && req.url?.startsWith('/_clerk')) {
-    const parsed = new URL(req.url, 'https://placeholder.local')
-    pathSuffix =
-      parsed.pathname === PROXY_PATH ? '' : parsed.pathname.slice(`${PROXY_PATH}/`.length)
-    if (!search && parsed.search) search = parsed.search
+  const fromUrl = pathFromRequestUrl(req.url)
+  if (fromUrl) {
+    pathSuffix = pathSuffix || fromUrl.suffix
+    proxyPath = fromUrl.proxyPath
+    if (!search && fromUrl.search) search = fromUrl.search
   }
 
-  return { pathSuffix, search }
+  return { pathSuffix, search, proxyPath }
 }
 
 async function readRequestBody(
@@ -158,10 +210,11 @@ function buildForwardedHeaders(req: IncomingMessage): Headers {
 
 async function proxyToClerk(
   req: IncomingMessage,
+  proxyPath: string,
   pathSuffix: string,
   search: string,
 ): Promise<Response> {
-  const url = buildProxyUrl(req, pathSuffix, search)
+  const url = buildProxyUrl(req, proxyPath, pathSuffix, search)
   const headers = buildForwardedHeaders(req)
   const body = await readRequestBody(req)
 
@@ -172,7 +225,7 @@ async function proxyToClerk(
   })
 
   return clerkFrontendApiProxy(webReq, {
-    proxyPath: PROXY_PATH,
+    proxyPath,
     publishableKey: publishableKey(),
     secretKey: process.env.CLERK_SECRET_KEY,
   })
@@ -196,9 +249,10 @@ export async function handleClerkFapiProxy(
   res: ServerResponse,
   pathSuffix: string,
   search: string,
+  proxyPath: string = CLERK_DEFAULT_PROXY_PATH,
 ): Promise<void> {
   try {
-    const webRes = await proxyToClerk(req, pathSuffix, search)
+    const webRes = await proxyToClerk(req, proxyPath, pathSuffix, search)
     await sendWebResponse(res, webRes)
   } catch (err) {
     console.error('clerk fapi proxy error', err)
@@ -212,6 +266,19 @@ export async function handleClerkFapiProxyFromVercel(
   req: VercelRequest,
   res: VercelResponse,
 ): Promise<void> {
-  const { pathSuffix, search } = resolvePathAndSearch(req)
-  await handleClerkFapiProxy(req, res, pathSuffix, search)
+  const { pathSuffix, search, proxyPath } = resolvePathSearchAndProxy(req)
+  await handleClerkFapiProxy(req, res, pathSuffix, search, proxyPath)
+}
+
+export function matchClerkProxyRequest(pathname: string): {
+  proxyPath: string
+  suffix: string
+} | null {
+  for (const proxyPath of CLERK_PROXY_PATHS) {
+    if (pathname === proxyPath) return { proxyPath, suffix: '' }
+    if (pathname.startsWith(`${proxyPath}/`)) {
+      return { proxyPath, suffix: pathname.slice(`${proxyPath}/`.length) }
+    }
+  }
+  return null
 }

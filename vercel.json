@@ -5,9 +5,11 @@
   "installCommand": "npm install",
   "outputDirectory": "dist",
   "rewrites": [
-    { "source": "/_clerk", "destination": "/api/clerk-proxy" },
-    { "source": "/_clerk/:path*", "destination": "/api/clerk-proxy?path=:path*" },
-    { "source": "/((?!api/)(?!_clerk).*)", "destination": "/index.html" }
+    { "source": "/__clerk", "destination": "/api/clerk-proxy?clerkMount=__clerk" },
+    { "source": "/__clerk/:path*", "destination": "/api/clerk-proxy?path=:path*&clerkMount=__clerk" },
+    { "source": "/_clerk", "destination": "/api/clerk-proxy?clerkMount=_clerk" },
+    { "source": "/_clerk/:path*", "destination": "/api/clerk-proxy?path=:path*&clerkMount=_clerk" },
+    { "source": "/((?!api/)(?!__clerk)(?!_clerk).*)", "destination": "/index.html" }
   ],
   "functions": {
     "api/**/*.ts": {
