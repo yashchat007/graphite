@@ -36,35 +36,6 @@ function useAuthHashRoute(): 'sign-in' | 'sign-up' {
   return route
 }
 
-function AuthColumnLink({
-  route,
-  signInUrl,
-  signUpUrl,
-}: {
-  route: 'sign-in' | 'sign-up'
-  signInUrl: string
-  signUpUrl: string
-}) {
-  if (route === 'sign-up') {
-    return (
-      <p className="mt-4 text-center text-sm text-muted">
-        Already have an account?{' '}
-        <a className="font-medium text-[#6d5bd0] hover:text-[#5f4fc5]" href={signInUrl}>
-          Sign in
-        </a>
-      </p>
-    )
-  }
-  return (
-    <p className="mt-4 text-center text-sm text-muted">
-      New here?{' '}
-      <a className="font-medium text-[#6d5bd0] hover:text-[#5f4fc5]" href={signUpUrl}>
-        Create an account
-      </a>
-    </p>
-  )
-}
-
 function AuthStatusPanel({
   title,
   message,
@@ -123,7 +94,7 @@ function SignInShell() {
           animate={{ opacity: 1, scale: 1, y: 0 }}
           className="w-full max-w-[28rem]"
         >
-          <GlassCard className="mb-3 w-full p-6">
+          <GlassCard className="auth-header-card mb-3 w-full p-6">
             <div className="flex items-center gap-3">
               <div
                 className="flex h-11 w-11 items-center justify-center rounded-xl border border-lavender/20 bg-white/70"
@@ -139,28 +110,26 @@ function SignInShell() {
               </div>
             </div>
           </GlassCard>
-          <div className="w-full [&_.cl-rootBox]:w-full [&_.cl-cardBox]:w-full [&_.cl-card]:w-full">
-            {isSignUp ? (
-              <SignUp
-                key="graphite-sign-up"
-                appearance={clerkAppearance}
-                routing="hash"
-                signInUrl={signInUrl}
-                forceRedirectUrl={forceRedirectUrl}
-                signInForceRedirectUrl={forceRedirectUrl}
-              />
-            ) : (
-              <SignIn
-                key="graphite-sign-in"
-                appearance={clerkAppearance}
-                routing="hash"
-                signUpUrl={signUpUrl}
-                forceRedirectUrl={forceRedirectUrl}
-                signUpForceRedirectUrl={forceRedirectUrl}
-              />
-            )}
+          {/*
+            Clerk hash routing expects both components mounted; only one is visible per hash.
+          */}
+          <div className="auth-clerk-column w-full min-w-0 [&_.cl-rootBox]:!mx-0 [&_.cl-rootBox]:!w-full [&_.cl-rootBox]:!max-w-none [&_.cl-cardBox]:!w-full [&_.cl-cardBox]:!max-w-none [&_.cl-card]:!w-full [&_.cl-card]:!max-w-none">
+            <SignIn
+              appearance={clerkAppearance}
+              routing="hash"
+              signUpUrl={signUpUrl}
+              forceRedirectUrl={forceRedirectUrl}
+              signUpForceRedirectUrl={forceRedirectUrl}
+            />
+            <SignUp
+              appearance={clerkAppearance}
+              routing="hash"
+              signInUrl={signInUrl}
+              forceRedirectUrl={forceRedirectUrl}
+              signInForceRedirectUrl={forceRedirectUrl}
+              oauthFlow="redirect"
+            />
           </div>
-          <AuthColumnLink route={route} signInUrl={signInUrl} signUpUrl={signUpUrl} />
         </motion.div>
       </div>
     </>

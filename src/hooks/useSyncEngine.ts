@@ -14,8 +14,85 @@ const previewAuth = import.meta.env.VITE_GRAPHITE_PREVIEW_AUTH === '1'
 let pushTimer: ReturnType<typeof setTimeout> | null = null
 let pushInFlight = false
 let pendingPush = false
+let tokenRetryTimer: ReturnType<typeof setTimeout> | null = null
 
 type GetTokenRef = { current: (() => Promise<string | null>) | null }
+
+function retrySyncSoon(getTokenRef: GetTokenRef) {
+  if (tokenRetryTimer) clearTimeout(tokenRetryTimer)
+  tokenRetryTimer = setTimeout(() => {
+    void flushSyncPush(getTokenRef)
+    void pullRemoteState(() => getTokenRef.current?.() ?? Promise.resolve(null), getTokenRef)
+  }, 600)
+}
+
+function applySyncResponse(
+  result: Awaited<ReturnType<typeof fetchSync>>,
+  opts: { pulling: boolean },
+  getTokenRef: GetTokenRef,
+) {
+  const { setSyncStatus, setLastSyncedAt, setSyncError } = useSyncStore.getState()
+
+  if (result.missingToken) {
+    setSyncStatus('syncing')
+    setSyncError(null)
+    retrySyncSoon(getTokenRef)
+    return
+  }
+
+  if (result.status === 401) {
+    setSyncStatus('offline')
+    setSyncError('Session expired. Sign in again.')
+    return
+  }
+
+  if (result.status === 429) {
+    setSyncStatus('syncing')
+    setSyncError('Sync rate limit reached. Retrying…')
+    retrySyncSoon(getTokenRef)
+    return
+  }
+
+  if (result.status === 503 && result.localOnly) {
+    setSyncStatus('local-only')
+    setSyncError('Sync server is not fully configured.')
+    setLastSyncedAt(new Date().toISOString())
+    return
+  }
+
+  if (result.status >= 500) {
+    setSyncStatus('offline')
+    setSyncError('Sync server error. Will retry automatically.')
+    retrySyncSoon(getTokenRef)
+    return
+  }
+
+  if (result.localOnly) {
+    setSyncStatus('local-only')
+    setLastSyncedAt(new Date().toISOString())
+    setSyncError(null)
+    return
+  }
+
+  if (result.document) {
+    applySyncDocument(result.document)
+    if (opts.pulling) {
+      const local = useGraphiteStore.getState()
+      if (
+        shouldSeedDemoTasks(result.document.tasks.length, {
+          seeded: local.seeded,
+          tasksLength: useGraphiteStore.getState().tasks.length,
+        })
+      ) {
+        useGraphiteStore.setState({ tasks: createDemoSeedTasks(), seeded: true })
+      }
+    }
+  }
+
+  setSyncStatus('synced')
+  setLastSyncedAt(new Date().toISOString())
+  setSyncError(null)
+}
 
 export function scheduleSyncPush(getToken: GetTokenRef) {
   pendingPush = true
@@ -31,9 +108,13 @@ async function flushSyncPush(getTokenRef: GetTokenRef) {
     return
   }
   const getToken = getTokenRef.current
-  if (!getToken) return
+  const { setSyncStatus, setSyncError } = useSyncStore.getState()
 
-  const { setSyncStatus, setLastSyncedAt, setSyncError } = useSyncStore.getState()
+  if (!getToken) {
+    setSyncStatus('syncing')
+    retrySyncSoon(getTokenRef)
+    return
+  }
 
   if (!navigator.onLine) {
     setSyncStatus('offline')
@@ -48,35 +129,22 @@ async function flushSyncPush(getTokenRef: GetTokenRef) {
   try {
     const doc = getLocalSyncDocument()
     const result = await pushSync(getToken, doc)
-    if (result.status === 401) {
-      setSyncStatus('offline')
-      setSyncError('Session expired. Sign in again.')
-      return
-    }
-    if (result.status === 429) {
-      setSyncStatus('offline')
-      setSyncError('Sync rate limit reached. Will retry shortly.')
-      return
-    }
-    if (result.localOnly) {
-      setSyncStatus('local-only')
-      setLastSyncedAt(new Date().toISOString())
-      return
-    }
-    if (result.document) applySyncDocument(result.document)
-    setSyncStatus('synced')
-    setLastSyncedAt(new Date().toISOString())
+    applySyncResponse(result, { pulling: false }, getTokenRef)
   } catch {
     setSyncStatus('offline')
     setSyncError('Could not reach sync server. Will retry automatically.')
+    retrySyncSoon(getTokenRef)
   } finally {
     pushInFlight = false
     if (pendingPush) scheduleSyncPush(getTokenRef)
   }
 }
 
-async function pullRemoteState(getToken: () => Promise<string | null>) {
-  const { setSyncStatus, setLastSyncedAt, setSyncError } = useSyncStore.getState()
+async function pullRemoteState(
+  getToken: () => Promise<string | null>,
+  getTokenRef: GetTokenRef,
+) {
+  const { setSyncStatus } = useSyncStore.getState()
 
   if (!navigator.onLine) {
     setSyncStatus('offline')
@@ -86,38 +154,12 @@ async function pullRemoteState(getToken: () => Promise<string | null>) {
   setSyncStatus('syncing')
   try {
     const result = await fetchSync(getToken)
-    if (result.status === 401) {
-      setSyncStatus('offline')
-      setSyncError('Session expired. Sign in again.')
-      return
-    }
-    if (result.status === 429) {
-      setSyncStatus('offline')
-      setSyncError('Sync rate limit reached. Will retry shortly.')
-      return
-    }
-    if (result.localOnly) {
-      setSyncStatus('local-only')
-      setLastSyncedAt(new Date().toISOString())
-      return
-    }
-    if (result.document) {
-      applySyncDocument(result.document)
-      const local = useGraphiteStore.getState()
-      if (
-        shouldSeedDemoTasks(result.document.tasks.length, {
-          seeded: local.seeded,
-          tasksLength: useGraphiteStore.getState().tasks.length,
-        })
-      ) {
-        useGraphiteStore.setState({ tasks: createDemoSeedTasks(), seeded: true })
-      }
-    }
-    setSyncStatus('synced')
-    setLastSyncedAt(new Date().toISOString())
-    setSyncError(null)
+    applySyncResponse(result, { pulling: true }, getTokenRef)
   } catch {
+    const { setSyncStatus, setSyncError } = useSyncStore.getState()
     setSyncStatus('offline')
+    setSyncError('Could not reach sync server. Will retry automatically.')
+    retrySyncSoon(getTokenRef)
   }
 }
 
@@ -147,11 +189,16 @@ export function useSyncEngine() {
   useEffect(() => {
     getTokenRef.current = async () => {
       if (!session) return null
-      try {
-        return await session.getToken()
-      } catch {
-        return null
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const token = await session.getToken()
+          if (token) return token
+        } catch {
+          // retry below
+        }
+        await new Promise((r) => setTimeout(r, 80 * (attempt + 1)))
       }
+      return null
     }
   }, [session])
 
@@ -159,7 +206,8 @@ export function useSyncEngine() {
     if (!signedIn || !hydrated) return
 
     useSyncStore.getState().setSyncStatus('syncing')
-    const pull = () => void pullRemoteState(() => getTokenRef.current?.() ?? Promise.resolve(null))
+    const pull = () =>
+      void pullRemoteState(() => getTokenRef.current?.() ?? Promise.resolve(null), getTokenRef)
 
     pull()
 
@@ -177,7 +225,8 @@ export function useSyncEngine() {
     window.addEventListener('offline', onOffline)
 
     const interval = window.setInterval(
-      () => void pullRemoteState(() => getTokenRef.current?.() ?? Promise.resolve(null)),
+      () =>
+        void pullRemoteState(() => getTokenRef.current?.() ?? Promise.resolve(null), getTokenRef),
       PULL_INTERVAL_MS,
     )
 

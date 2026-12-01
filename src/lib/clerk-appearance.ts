@@ -12,9 +12,9 @@ export const clerkAppearance = {
     fontFamily: "'Inter', ui-sans-serif, system-ui, sans-serif",
   },
   elements: {
-    rootBox: 'w-full mx-0 max-w-none',
-    cardBox: 'w-full max-w-none shadow-none',
-    card: 'glass-panel w-full shadow-none border border-lavender/20 backdrop-blur-xl',
+    rootBox: 'w-full !max-w-none mx-0',
+    cardBox: 'w-full !max-w-none shadow-none',
+    card: 'glass-panel w-full !max-w-none shadow-none border border-lavender/20 backdrop-blur-xl',
     headerTitle: 'text-heading font-semibold',
     headerSubtitle: 'text-muted text-sm',
     socialButtonsBlockButton:
