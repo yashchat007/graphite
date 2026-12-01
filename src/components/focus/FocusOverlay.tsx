@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { X } from 'lucide-react'
+import { useEffect } from 'react'
 import { useGraphiteStore } from '../../store/useGraphiteStore'
 import { GlassCard } from '../ui/GlassCard'
 import { StopwatchCard } from '../../features/focus/StopwatchCard'
@@ -13,6 +14,19 @@ export function FocusOverlay() {
   const setFocusMode = useGraphiteStore((s) => s.setFocusMode)
 
   const task = tasks.find((t) => t.id === focusTaskId)
+
+  useEffect(() => {
+    if (!focusMode) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        setFocusMode(false)
+      }
+    }
+    window.addEventListener('keydown', onKey, { capture: true })
+    return () => window.removeEventListener('keydown', onKey, { capture: true })
+  }, [focusMode, setFocusMode])
 
   return (
     <AnimatePresence>

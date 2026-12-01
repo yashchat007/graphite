@@ -1,6 +1,7 @@
 import { mergeDocuments } from '../../shared/sync-merge'
 import type { SyncDocument } from '../../shared/sync-types'
 import { effectiveTodayNote, inferTodayNoteCustomized } from '../../shared/today-note'
+import { tasksAreDemoSeedsOnly } from './demo-seed'
 import { buildSyncDocument } from './sync-document'
 import { useGraphiteStore } from '../store/useGraphiteStore'
 import { syncToList, syncToTask } from './sync-document'
@@ -65,8 +66,10 @@ export async function pushSync(
 
 export function applySyncDocument(doc: SyncDocument) {
   const state = useGraphiteStore.getState()
+  const stripDemoSeeds =
+    doc.tasks.length > 0 && tasksAreDemoSeedsOnly(state.tasks)
   const local = buildSyncDocument({
-    tasks: state.tasks,
+    tasks: stripDemoSeeds ? [] : state.tasks,
     lists: state.lists,
     todayNote: state.todayNote,
     todayNoteUpdatedAt: state.todayNoteUpdatedAt,

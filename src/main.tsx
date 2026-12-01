@@ -2,6 +2,8 @@ import { ClerkProvider } from '@clerk/react'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.tsx'
+import { useSyncStore } from './store/useSyncStore'
+import { useGraphiteStore } from './store/useGraphiteStore'
 import { ClerkConfigError } from './components/auth/ClerkConfigError.tsx'
 import { clerkAuthUrls } from './lib/auth-urls'
 import { clerkPublishableKey, clerkProxyUrl } from './lib/constants'
@@ -36,6 +38,17 @@ if (previewAuth) {
       </ClerkProvider>
     </StrictMode>,
   )
+}
+
+if (previewAuth && typeof window !== 'undefined') {
+  ;(window as unknown as { __graphiteUiTest?: Record<string, unknown> }).__graphiteUiTest = {
+    setSyncStatus: (status: 'synced' | 'syncing' | 'offline' | 'local-only') =>
+      useSyncStore.getState().setSyncStatus(status),
+    setFocusMode: (on: boolean, taskId?: string | null) =>
+      useGraphiteStore.getState().setFocusMode(on, taskId),
+    openTaskEditor: (taskId: string) => useGraphiteStore.getState().setEditingTaskId(taskId),
+    openCommandPalette: () => useGraphiteStore.getState().setCommandPaletteOpen(true),
+  }
 }
 
 if ('serviceWorker' in navigator) {

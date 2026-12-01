@@ -70,10 +70,15 @@ export function FloatingMenu({
 
   if (!open) return null
 
+  const opaque = className.includes('dropdown-opaque')
+  const shellClass = opaque
+    ? `dropdown-opaque fixed z-[500] rounded-2xl p-1 ${className}`
+    : `glass-menu fixed z-[500] rounded-2xl p-1 ${className}`
+
   return createPortal(
   <div
       ref={menuRef}
-      className={`glass-menu fixed z-[500] rounded-2xl p-1 ${className}`}
+      className={shellClass}
       style={{ top: style.top, left: style.left, minWidth }}
       role="menu"
     >

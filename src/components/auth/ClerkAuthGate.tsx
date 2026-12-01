@@ -10,10 +10,12 @@ import type { SessionTask } from '@clerk/shared/types'
 import { motion } from 'framer-motion'
 import { Triangle } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
+import { authHashRouteFromLocation } from '../../lib/auth-hash-route'
 import { authHashBase, clerkAuthUrls } from '../../lib/auth-urls'
 import { resolveClerkGatePhase } from '../../lib/clerk-auth-state'
 import { clerkAppearance } from '../../lib/clerk-appearance'
 import { GraphiteErrorBoundary } from '../feedback/GraphiteErrorBoundary'
+import { AppLoadingSkeleton } from '../layout/AppLoadingSkeleton'
 import { Background } from '../layout/Background'
 import { Button } from '../ui/Button'
 import { GlassCard } from '../ui/GlassCard'
@@ -21,21 +23,46 @@ import { SyncEngineRunner } from '../../hooks/useSyncEngine'
 
 function useAuthHashRoute(): 'sign-in' | 'sign-up' {
   const [route, setRoute] = useState<'sign-in' | 'sign-up'>(() =>
-    typeof window !== 'undefined' && window.location.hash.includes('sign-up')
-      ? 'sign-up'
-      : 'sign-in',
+    typeof window !== 'undefined' ? authHashRouteFromLocation(window.location) : 'sign-in',
   )
 
   useEffect(() => {
-    const sync = () => {
-      setRoute(window.location.hash.includes('sign-up') ? 'sign-up' : 'sign-in')
-    }
+    const sync = () => setRoute(authHashRouteFromLocation(window.location))
     sync()
     window.addEventListener('hashchange', sync)
     return () => window.removeEventListener('hashchange', sync)
   }, [])
 
   return route
+}
+
+function AuthColumnLink({
+  route,
+  signInUrl,
+  signUpUrl,
+}: {
+  route: 'sign-in' | 'sign-up'
+  signInUrl: string
+  signUpUrl: string
+}) {
+  if (route === 'sign-up') {
+    return (
+      <p className="mt-4 text-center text-sm text-muted">
+        Already have an account?{' '}
+        <a className="font-medium text-[#6d5bd0] hover:text-[#5f4fc5]" href={signInUrl}>
+          Sign in
+        </a>
+      </p>
+    )
+  }
+  return (
+    <p className="mt-4 text-center text-sm text-muted">
+      New here?{' '}
+      <a className="font-medium text-[#6d5bd0] hover:text-[#5f4fc5]" href={signUpUrl}>
+        Create an account
+      </a>
+    </p>
+  )
 }
 
 function AuthStatusPanel({
@@ -85,6 +112,7 @@ function AuthStatusPanel({
 function SignInShell() {
   const route = useAuthHashRoute()
   const { signInUrl, signUpUrl, forceRedirectUrl } = clerkAuthUrls()
+  const isSignUp = route === 'sign-up'
 
   return (
     <>
@@ -93,9 +121,9 @@ function SignInShell() {
         <motion.div
           initial={{ opacity: 0, scale: 0.98, y: 8 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          className="w-full max-w-md"
+          className="w-full max-w-[28rem]"
         >
-          <GlassCard className="mb-4 p-6">
+          <GlassCard className="mb-3 w-full p-6">
             <div className="flex items-center gap-3">
               <div
                 className="flex h-11 w-11 items-center justify-center rounded-xl border border-lavender/20 bg-white/70"
@@ -106,28 +134,33 @@ function SignInShell() {
               <div>
                 <h1 className="text-xl font-semibold text-heading">Graphite</h1>
                 <p className="text-sm text-muted">
-                  {route === 'sign-up' ? 'Create an account to sync tasks' : 'Sign in to sync your tasks'}
+                  {isSignUp ? 'Create an account to sync tasks' : 'Sign in to sync your tasks'}
                 </p>
               </div>
             </div>
           </GlassCard>
-          {route === 'sign-up' ? (
-            <SignUp
-              appearance={clerkAppearance}
-              routing="hash"
-              signInUrl={signInUrl}
-              forceRedirectUrl={forceRedirectUrl}
-              signInForceRedirectUrl={forceRedirectUrl}
-            />
-          ) : (
-            <SignIn
-              appearance={clerkAppearance}
-              routing="hash"
-              signUpUrl={signUpUrl}
-              forceRedirectUrl={forceRedirectUrl}
-              signUpForceRedirectUrl={forceRedirectUrl}
-            />
-          )}
+          <div className="w-full [&_.cl-rootBox]:w-full [&_.cl-cardBox]:w-full [&_.cl-card]:w-full">
+            {isSignUp ? (
+              <SignUp
+                key="graphite-sign-up"
+                appearance={clerkAppearance}
+                routing="hash"
+                signInUrl={signInUrl}
+                forceRedirectUrl={forceRedirectUrl}
+                signInForceRedirectUrl={forceRedirectUrl}
+              />
+            ) : (
+              <SignIn
+                key="graphite-sign-in"
+                appearance={clerkAppearance}
+                routing="hash"
+                signUpUrl={signUpUrl}
+                forceRedirectUrl={forceRedirectUrl}
+                signUpForceRedirectUrl={forceRedirectUrl}
+              />
+            )}
+          </div>
+          <AuthColumnLink route={route} signInUrl={signInUrl} signUpUrl={signUpUrl} />
         </motion.div>
       </div>
     </>
@@ -173,16 +206,10 @@ function SessionTaskShell({ taskKey }: { taskKey?: SessionTask['key'] }) {
               </div>
             </div>
             {!task ? (
-              <p className="mt-3 text-sm text-body">
-                Complete the step below to open your dashboard.
-              </p>
+              <p className="mt-3 text-sm text-body">Complete the step below to open your dashboard.</p>
             ) : null}
           </GlassCard>
-          {task ?? (
-            <p className="text-center text-sm text-muted">
-              Loading sign-in tasks…
-            </p>
-          )}
+          {task ?? <p className="text-center text-sm text-muted">Loading sign-in tasks…</p>}
         </motion.div>
       </div>
     </>
@@ -202,11 +229,7 @@ export function ClerkAuthGate({ children }: { children: ReactNode }) {
   })
 
   if (phase === 'loading') {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-bg text-sm text-muted">
-        Loading Graphite…
-      </div>
-    )
+    return <AppLoadingSkeleton />
   }
 
   if (phase === 'error') {

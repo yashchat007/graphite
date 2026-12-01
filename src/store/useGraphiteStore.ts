@@ -4,6 +4,7 @@ import { STORAGE_KEY } from '../lib/constants'
 import { istTodayYmd } from '../lib/ist-time'
 import { graphitePersistStorage } from '../lib/persist-storage'
 import { createSeedTasks, SEED_LISTS } from '../lib/seed'
+import { previewAuth } from '../lib/sync-bootstrap'
 import { buildTaskFromQuickAdd } from '../lib/nlp-parser'
 import { normalizeTask } from '../lib/normalize-task'
 import { filterTasksForSmartList, generateId } from '../lib/task-utils'
@@ -41,6 +42,7 @@ export interface GraphiteState {
   commandPaletteOpen: boolean
   shortcutsOpen: boolean
   taskModalOpen: boolean
+  editingTaskId: string | null
   focusMode: boolean
   focusTaskId: string | null
   stopwatch: StopwatchState
@@ -59,6 +61,7 @@ export interface GraphiteState {
   setCommandPaletteOpen: (v: boolean) => void
   setShortcutsOpen: (v: boolean) => void
   setTaskModalOpen: (v: boolean) => void
+  setEditingTaskId: (id: string | null) => void
   setFocusMode: (on: boolean, taskId?: string | null) => void
   setQuickAddDraft: (d: string) => void
 
@@ -134,6 +137,7 @@ export const useGraphiteStore = create<GraphiteState>()(
       commandPaletteOpen: false,
       shortcutsOpen: false,
       taskModalOpen: false,
+      editingTaskId: null,
       focusMode: false,
       focusTaskId: null,
       stopwatch: { ...defaultStopwatch },
@@ -151,9 +155,18 @@ export const useGraphiteStore = create<GraphiteState>()(
       toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
       setCommandPaletteOpen: (v) => set({ commandPaletteOpen: v }),
       setShortcutsOpen: (v) => set({ shortcutsOpen: v }),
-      setTaskModalOpen: (v) => set({ taskModalOpen: v }),
-      setFocusMode: (on, taskId = null) =>
-        set({ focusMode: on, focusTaskId: on ? taskId ?? get().selectedTaskId : null }),
+      setTaskModalOpen: (v) => set({ taskModalOpen: v, editingTaskId: v ? null : get().editingTaskId }),
+      setEditingTaskId: (id) =>
+        set({ editingTaskId: id, taskModalOpen: id ? false : get().taskModalOpen, selectedTaskId: id }),
+      setFocusMode: (on, taskId = null) => {
+        const id = on ? taskId ?? get().selectedTaskId : null
+        set({ focusMode: on, focusTaskId: id })
+        if (on && id) {
+          set((s) => ({
+            stopwatch: { ...s.stopwatch, focusTaskId: id },
+          }))
+        }
+      },
       setQuickAddDraft: (d) => set({ quickAddDraft: d }),
 
       addTaskFromQuickAdd: (input) => {
@@ -407,7 +420,7 @@ export const useGraphiteStore = create<GraphiteState>()(
             tasks: tasks.map((t) => normalizeTask(t as Task & { tags?: unknown; subtasks?: unknown })),
           })
         }
-        if (!state.seeded || tasks.length === 0) {
+        if (previewAuth && (!state.seeded || tasks.length === 0)) {
           useGraphiteStore.setState({ tasks: createSeedTasks(), seeded: true })
         }
         const noteFields = {

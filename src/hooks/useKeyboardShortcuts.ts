@@ -17,10 +17,15 @@ export function useKeyboardShortcuts() {
       }
 
       if (e.key === 'Escape') {
-        store.setFocusMode(false)
+        if (store.focusMode) {
+          store.setFocusMode(false)
+          e.preventDefault()
+          return
+        }
         store.setCommandPaletteOpen(false)
         store.setShortcutsOpen(false)
         store.setTaskModalOpen(false)
+        store.setEditingTaskId(null)
         return
       }
 
