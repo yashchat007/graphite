@@ -1,6 +1,13 @@
-/** Resolve sign-in vs sign-up from hash (supports `#/sign-up?redirect_url=...`). */
+/** Hash path only (before `?`), e.g. `#/sign-in?redirect_url=...` → `/sign-in`. */
+export function authHashPath(hash: string): string {
+  const raw = hash.startsWith('#') ? hash.slice(1) : hash
+  const pathPart = raw.split('?')[0] ?? ''
+  return pathPart.toLowerCase()
+}
+
+/** Resolve sign-in vs sign-up from hash path (ignores query values such as encoded redirect_url). */
 export function authHashRouteFromLocation(loc: Pick<Location, 'hash'>): 'sign-in' | 'sign-up' {
-  const hash = loc.hash.toLowerCase()
-  if (hash.includes('sign-up') || hash.includes('/signup')) return 'sign-up'
+  const path = authHashPath(loc.hash)
+  if (path === '/sign-up' || path === '/signup' || path.startsWith('/sign-up/')) return 'sign-up'
   return 'sign-in'
 }
