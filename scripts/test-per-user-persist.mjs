@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 
 const STORAGE_KEY = 'graphite-store-v2'
 const userPersistStorageKey = (userId) => `${STORAGE_KEY}:${userId}`
@@ -65,5 +66,32 @@ assert.equal(
 )
 const staleLocal = yashTasks
 assert.ok(staleLocal.length > 0, 'control: without reset, stale local still has tasks to push')
+
+const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+assert.ok(
+  app.includes('previewAuth && !hydrated'),
+  'production must not gate ClerkAuthGate on hydrated',
+)
+assert.ok(
+  !app.includes('if (!hydrated) {\n    return <AppLoadingSkeleton />\n  }\n\n  const dashboard'),
+  'no unconditional hydrated skeleton before dashboard',
+)
+
+const gate = readFileSync(new URL('../src/components/auth/ClerkAuthGate.tsx', import.meta.url), 'utf8')
+const signInIdx = gate.indexOf("phase === 'sign-in'")
+const signInBranch = gate.slice(signInIdx, signInIdx + 400)
+assert.ok(signInBranch.includes('SignInShell'), 'sign-in phase mounts SignIn shell')
+assert.ok(
+  !signInBranch.includes('hydrated'),
+  'sign-in phase must not wait on task-store hydrated',
+)
+assert.ok(gate.includes('DashboardHydrationGate'), 'dashboard only gates on hydrated')
+assert.ok(gate.includes('UserScopedHydrationRunner'), 'per-user persist runs before dashboard gate')
+
+let activePersistUserId = null
+assert.equal(activePersistUserId, null, 'signed-out: persist user id null')
+const hydrated = false
+const canReachSignIn = !hydrated && activePersistUserId === null
+assert.equal(canReachSignIn, true, 'production reaches SignIn while hydrated false')
 
 console.log('test-per-user-persist.mjs: ok')

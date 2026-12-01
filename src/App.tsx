@@ -29,9 +29,9 @@ export default function App() {
   useFocusStopwatchClock()
 
   useEffect(() => {
-  if (!previewAuth) return
+    if (!previewAuth) return
 
-  const finish = () => {
+    const finish = () => {
       const state = useGraphiteStore.getState()
       const ts = nowIso()
       const tasks = state.tasks ?? []
@@ -59,7 +59,7 @@ export default function App() {
     return unsub
   }, [setHydrated])
 
-  if (!hydrated) {
+  if (previewAuth && !hydrated) {
     return <AppLoadingSkeleton />
   }
 

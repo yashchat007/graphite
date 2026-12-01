@@ -23,8 +23,6 @@ import {
 } from '../lib/sync-push-scheduler'
 import { useGraphiteStore } from '../store/useGraphiteStore'
 import { useSyncStore } from '../store/useSyncStore'
-import { useUserScopedHydration } from './useUserScopedHydration'
-
 const PULL_INTERVAL_MS = 15_000
 
 type GetTokenRef = { current: (() => Promise<string | null>) | null }
@@ -168,8 +166,6 @@ export function useSyncEngine() {
   const hydrated = useGraphiteStore((s) => s.hydrated)
   const getTokenRef = useRef<(() => Promise<string | null>) | null>(null)
   const activeUserIdRef = useRef<string | null>(null)
-
-  useUserScopedHydration()
 
   const signedIn =
     !previewAuth &&

@@ -52,7 +52,6 @@ export function useUserScopedHydration() {
         setActivePersistUserId(null)
         lastUserId.current = null
       }
-      setHydrated(true)
       return
     }
 
@@ -75,4 +74,9 @@ export function useUserScopedHydration() {
       finishGraphiteHydration(setHydrated)
     })()
   }, [userId, clerk.loaded])
+}
+
+export function UserScopedHydrationRunner() {
+  useUserScopedHydration()
+  return null
 }
