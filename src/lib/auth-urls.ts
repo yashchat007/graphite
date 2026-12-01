@@ -4,11 +4,11 @@ export function authHashBase(): string {
   return `${window.location.origin}${window.location.pathname}`
 }
 
+/** Clerk hash mount for `<SignIn />` only — omit `signUpUrl` on `ClerkProvider` so `withSignUp` can use the same card. */
 export function clerkAuthUrls() {
   const base = authHashBase()
   return {
     signInUrl: `${base}#/sign-in`,
-    signUpUrl: `${base}#/sign-up`,
     forceRedirectUrl: base,
   }
 }

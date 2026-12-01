@@ -103,20 +103,6 @@ body {
   position: relative;
 }
 
-.auth-clerk-pane {
-  width: 100%;
-}
-
-.auth-clerk-pane--hidden {
-  display: none !important;
-  height: 0 !important;
-  overflow: hidden !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  visibility: hidden !important;
-  pointer-events: none !important;
-}
-
 .auth-clerk-column .cl-rootBox {
   width: 100% !important;
   max-width: none !important;

@@ -1,6 +1,5 @@
 import {
   SignIn,
-  SignUp,
   TaskChooseOrganization,
   TaskResetPassword,
   TaskSetupMFA,
@@ -10,7 +9,7 @@ import type { SessionTask } from '@clerk/shared/types'
 import { motion } from 'framer-motion'
 import { Triangle } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { authHashRouteFromLocation } from '../../lib/auth-hash-route'
+import { authHashPath, authHashRouteFromLocation } from '../../lib/auth-hash-route'
 import { authHashBase, clerkAuthUrls } from '../../lib/auth-urls'
 import { resolveClerkGatePhase } from '../../lib/clerk-auth-state'
 import { clerkAppearance } from '../../lib/clerk-appearance'
@@ -34,6 +33,25 @@ function useAuthHashRoute(): 'sign-in' | 'sign-up' {
   }, [])
 
   return route
+}
+
+/** Legacy or stray `#/sign-up` → `#/sign-in` while `<SignIn withSignUp />` stays mounted (no loop). */
+function redirectLegacySignUpHash() {
+  const path = authHashPath(window.location.hash)
+  if (path !== '/sign-up' && !path.startsWith('/sign-up/')) return
+  const target = clerkAuthUrls().signInUrl
+  const targetHash = new URL(target).hash.toLowerCase()
+  if (window.location.hash.toLowerCase() === targetHash) return
+  window.history.replaceState(null, '', target)
+}
+
+function useLegacySignUpHashRedirect() {
+  useEffect(() => {
+    const run = () => redirectLegacySignUpHash()
+    run()
+    window.addEventListener('hashchange', run)
+    return () => window.removeEventListener('hashchange', run)
+  }, [])
 }
 
 function AuthStatusPanel({
@@ -82,7 +100,8 @@ function AuthStatusPanel({
 
 function SignInShell() {
   const route = useAuthHashRoute()
-  const { signInUrl, signUpUrl, forceRedirectUrl } = clerkAuthUrls()
+  useLegacySignUpHashRedirect()
+  const { forceRedirectUrl } = clerkAuthUrls()
   const isSignUp = route === 'sign-up'
 
   return (
@@ -111,33 +130,13 @@ function SignInShell() {
             </div>
           </GlassCard>
           <div className="auth-clerk-column w-full min-w-0 [&_.cl-rootBox]:!mx-0 [&_.cl-rootBox]:!w-full [&_.cl-rootBox]:!max-w-none [&_.cl-cardBox]:!w-full [&_.cl-cardBox]:!max-w-none [&_.cl-card]:!w-full [&_.cl-card]:!max-w-none">
-            <div
-              className={`auth-clerk-pane auth-clerk-pane--sign-in${isSignUp ? ' auth-clerk-pane--hidden' : ''}`}
-              aria-hidden={isSignUp}
-            >
-              <SignIn
-                key="graphite-clerk-sign-in"
-                appearance={clerkAppearance}
-                routing="hash"
-                signUpUrl={signUpUrl}
-                forceRedirectUrl={forceRedirectUrl}
-                signUpForceRedirectUrl={forceRedirectUrl}
-              />
-            </div>
-            <div
-              className={`auth-clerk-pane auth-clerk-pane--sign-up${isSignUp ? '' : ' auth-clerk-pane--hidden'}`}
-              aria-hidden={!isSignUp}
-            >
-              <SignUp
-                key="graphite-clerk-sign-up"
-                appearance={clerkAppearance}
-                routing="hash"
-                signInUrl={signInUrl}
-                forceRedirectUrl={forceRedirectUrl}
-                signInForceRedirectUrl={forceRedirectUrl}
-                oauthFlow="redirect"
-              />
-            </div>
+            <SignIn
+              key="graphite-clerk-sign-in"
+              appearance={clerkAppearance}
+              routing="hash"
+              withSignUp
+              forceRedirectUrl={forceRedirectUrl}
+            />
           </div>
         </motion.div>
       </div>
