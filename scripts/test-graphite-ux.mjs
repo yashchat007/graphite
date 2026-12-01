@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs'
 import { authHashRouteFromLocation } from '../src/lib/auth-hash-route.ts'
 import { buildMoveToListMenuItems } from '../src/lib/task-menu-items.ts'
 
-function shouldSeedDemoTasks(remoteTaskCount, local) {
+function shouldSeedDemoTasks(remoteTaskCount, local, previewAuth) {
+  if (!previewAuth) return false
   if (remoteTaskCount > 0) return false
   if (local.seeded || local.tasksLength > 0) return false
   return true
@@ -25,14 +26,15 @@ const menu = buildMoveToListMenuItems(lists, 'work')
 assert.ok(menu.find((m) => m.listId === 'study' && !m.disabled))
 assert.ok(menu.find((m) => m.listId === 'work' && m.disabled))
 
-assert.equal(shouldSeedDemoTasks(3, { seeded: false, tasksLength: 0 }), false)
-assert.equal(shouldSeedDemoTasks(0, { seeded: true, tasksLength: 2 }), false)
-assert.equal(shouldSeedDemoTasks(2, { seeded: false, tasksLength: 0 }), false)
+assert.equal(shouldSeedDemoTasks(3, { seeded: false, tasksLength: 0 }, false), false)
+assert.equal(shouldSeedDemoTasks(0, { seeded: true, tasksLength: 2 }, false), false)
+assert.equal(shouldSeedDemoTasks(2, { seeded: false, tasksLength: 0 }, false), false)
+assert.equal(shouldSeedDemoTasks(0, { seeded: false, tasksLength: 0 }, false), false)
 
 import { tasksAreDemoSeedsOnly } from '../src/lib/demo-seed.ts'
 assert.equal(tasksAreDemoSeedsOnly([{ id: 'seed-1' }]), true)
 assert.equal(tasksAreDemoSeedsOnly([{ id: 'seed-1' }, { id: 'real-9' }]), false)
-assert.equal(shouldSeedDemoTasks(0, { seeded: false, tasksLength: 0 }), true)
+assert.equal(shouldSeedDemoTasks(0, { seeded: false, tasksLength: 0 }, true), true)
 
 const gate = readFileSync(new URL('../src/components/auth/ClerkAuthGate.tsx', import.meta.url), 'utf8')
 const shell = gate.slice(gate.indexOf('function SignInShell'), gate.indexOf('function SessionTaskShell'))
