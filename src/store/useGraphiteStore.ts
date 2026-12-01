@@ -3,6 +3,7 @@ import { createJSONStorage, persist } from 'zustand/middleware'
 import { STORAGE_KEY } from '../lib/constants'
 import { istTodayYmd } from '../lib/ist-time'
 import { graphitePersistStorage } from '../lib/persist-storage'
+import { stripDemoSeedTasks } from '../lib/demo-seed'
 import { createSeedTasks, SEED_LISTS } from '../lib/seed'
 import { previewAuth } from '../lib/sync-bootstrap'
 import { buildTaskFromQuickAdd } from '../lib/nlp-parser'
@@ -425,11 +426,12 @@ export const useGraphiteStore = create<GraphiteState>()(
       }),
       onRehydrateStorage: () => (state) => {
         if (!state) return
-        const tasks = state.tasks ?? []
-        if (tasks.length) {
-          useGraphiteStore.setState({
-            tasks: tasks.map((t) => normalizeTask(t as Task & { tags?: unknown; subtasks?: unknown })),
-          })
+        const rawTasks = state.tasks ?? []
+        const tasks = stripDemoSeedTasks(
+          rawTasks.map((t) => normalizeTask(t as Task & { tags?: unknown; subtasks?: unknown })),
+        )
+        if (tasks.length || rawTasks.length) {
+          useGraphiteStore.setState({ tasks })
         }
         if (previewAuth && (!state.seeded || tasks.length === 0)) {
           useGraphiteStore.setState({ tasks: createSeedTasks(), seeded: true })

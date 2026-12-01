@@ -5,7 +5,7 @@ import {
   effectiveTodayNote,
   inferTodayNoteCustomized,
 } from '../../shared/today-note'
-import { tasksAreDemoSeedsOnly } from './demo-seed'
+import { stripDemoSeedSyncDocument, stripDemoSeedTasks } from './demo-seed'
 import { buildSyncDocument, nowIso } from './sync-document'
 import { useGraphiteStore } from '../store/useGraphiteStore'
 import { syncToList, syncToTask } from './sync-document'
@@ -91,19 +91,18 @@ export function applySyncDocument(
   opts?: { localBase?: SyncDocument },
 ) {
   const state = useGraphiteStore.getState()
-  const stripDemoSeeds =
-    doc.tasks.length > 0 && tasksAreDemoSeedsOnly(state.tasks)
+  const remote = stripDemoSeedSyncDocument(doc)
   const local =
     opts?.localBase ??
     buildSyncDocument({
-      tasks: stripDemoSeeds ? [] : state.tasks,
+      tasks: stripDemoSeedTasks(state.tasks),
       lists: state.lists,
       todayNote: state.todayNote,
       todayNoteUpdatedAt: state.todayNoteUpdatedAt,
       todayNoteCustomized: state.todayNoteCustomized,
       tombstones: state.tombstones,
     })
-  const merged = mergeDocuments(local, doc)
+  const merged = stripDemoSeedSyncDocument(mergeDocuments(local, remote))
   const noteFields = {
     todayNote: merged.todayNote,
     todayNoteUpdatedAt: merged.todayNoteUpdatedAt,
@@ -124,7 +123,7 @@ export function getLocalSyncDocument(): SyncDocument {
   const state = useGraphiteStore.getState()
   const customized = state.todayNoteCustomized
   return buildSyncDocument({
-    tasks: state.tasks,
+    tasks: stripDemoSeedTasks(state.tasks),
     lists: state.lists,
     todayNote: customized ? state.todayNote : '',
     todayNoteUpdatedAt: state.todayNoteUpdatedAt,
