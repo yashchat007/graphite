@@ -2,20 +2,25 @@ import { mergeDocuments } from '../../shared/sync-merge'
 import type { SyncDocument } from '../../shared/sync-types'
 import { buildSyncDocument } from './sync-document'
 import { useGraphiteStore } from '../store/useGraphiteStore'
-import { pruneStoredFiles } from './file-expiry'
-import { syncToFile, syncToList, syncToTask } from './sync-document'
+import { syncToList, syncToTask } from './sync-document'
 
 const SYNC_URL = '/api/sync'
 
-export async function fetchSync(secret: string): Promise<{
+export type GetSyncToken = () => Promise<string | null>
+
+async function authHeaders(getToken: GetSyncToken): Promise<HeadersInit> {
+  const token = await getToken()
+  if (!token) throw new Error('Not signed in')
+  return { Authorization: `Bearer ${token}` }
+}
+
+export async function fetchSync(getToken: GetSyncToken): Promise<{
   localOnly: boolean
   document: SyncDocument | null
   status: number
 }> {
-  const res = await fetch(SYNC_URL, {
-    method: 'GET',
-    headers: { 'x-app-secret': secret },
-  })
+  const headers = await authHeaders(getToken)
+  const res = await fetch(SYNC_URL, { method: 'GET', headers })
   const data = (await res.json().catch(() => ({}))) as {
     localOnly?: boolean
     document?: SyncDocument | null
@@ -28,17 +33,21 @@ export async function fetchSync(secret: string): Promise<{
   }
 }
 
-export async function pushSync(secret: string, document: SyncDocument): Promise<{
+export async function pushSync(
+  getToken: GetSyncToken,
+  document: SyncDocument,
+): Promise<{
   localOnly: boolean
   document: SyncDocument | null
   status: number
 }> {
+  const headers = {
+    ...(await authHeaders(getToken)),
+    'Content-Type': 'application/json',
+  }
   const res = await fetch(SYNC_URL, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-app-secret': secret,
-    },
+    headers,
     body: JSON.stringify({ document }),
   })
   const data = (await res.json().catch(() => ({}))) as {
@@ -58,7 +67,6 @@ export function applySyncDocument(doc: SyncDocument) {
   const local = buildSyncDocument({
     tasks: state.tasks,
     lists: state.lists,
-    files: state.files,
     todayNote: state.todayNote,
     todayNoteUpdatedAt: state.todayNoteUpdatedAt,
     tombstones: state.tombstones,
@@ -67,7 +75,6 @@ export function applySyncDocument(doc: SyncDocument) {
   useGraphiteStore.setState({
     tasks: merged.tasks.map(syncToTask),
     lists: merged.lists.map(syncToList),
-    files: pruneStoredFiles(merged.files.map(syncToFile)),
     todayNote: merged.todayNote,
     todayNoteUpdatedAt: merged.todayNoteUpdatedAt,
     tombstones: merged.tombstones,
@@ -80,7 +87,6 @@ export function getLocalSyncDocument(): SyncDocument {
   return buildSyncDocument({
     tasks: state.tasks,
     lists: state.lists,
-    files: state.files,
     todayNote: state.todayNote,
     todayNoteUpdatedAt: state.todayNoteUpdatedAt,
     tombstones: state.tombstones,

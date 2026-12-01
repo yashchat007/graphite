@@ -13,21 +13,25 @@ import { TaskModal } from './components/modals/TaskModal'
 import { UndoToast } from './components/feedback/UndoToast'
 import { FocusOverlay } from './components/focus/FocusOverlay'
 import { TodayNote } from './features/tasks/TodayNote'
-import { MyFilesCard } from './features/tasks/MyFilesCard'
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
-import { defaultExpiresAt, normalizeStoredFile, pruneStoredFiles } from './lib/file-expiry'
 import { nowIso } from './lib/sync-document'
 import { createSeedTasks } from './lib/seed'
-import { AccessKeyGate } from './components/auth/AccessKeyGate'
+import { ClerkAuthGate } from './components/auth/ClerkAuthGate'
 import { useFocusStopwatchClock } from './hooks/useFocusStopwatchClock'
 import { useSyncEngine } from './hooks/useSyncEngine'
 import { useGraphiteStore } from './store/useGraphiteStore'
+
+const previewAuth = import.meta.env.VITE_GRAPHITE_PREVIEW_AUTH === '1'
+
+function SyncEngineRunner() {
+  useSyncEngine()
+  return null
+}
 
 export default function App() {
   const hydrated = useGraphiteStore((s) => s.hydrated)
   const setHydrated = useGraphiteStore((s) => s.setHydrated)
   useKeyboardShortcuts()
-  useSyncEngine()
   useFocusStopwatchClock()
 
   useEffect(() => {
@@ -45,14 +49,6 @@ export default function App() {
         })),
         todayNoteUpdatedAt: state.todayNoteUpdatedAt ?? ts,
         tombstones: state.tombstones ?? [],
-        files: pruneStoredFiles(
-          (state.files ?? []).map((f) =>
-            normalizeStoredFile({
-              ...f,
-              expiresAt: f.expiresAt ?? defaultExpiresAt(f.uploadedAt ?? ts),
-            }),
-          ),
-        ),
       })
       const next = useGraphiteStore.getState()
       if (!next.seeded || next.tasks.length === 0) {
@@ -73,8 +69,8 @@ export default function App() {
     )
   }
 
-  return (
-    <AccessKeyGate>
+  const dashboard = (
+    <>
       <Background />
       <motion.main
         className="mx-3 my-3 min-h-[calc(100vh-1.5rem)] lg:mx-6 lg:my-6"
@@ -94,7 +90,6 @@ export default function App() {
             </div>
             <aside className="flex w-full shrink-0 flex-col gap-4 border-t border-lavender/15 p-4 lg:w-[300px] lg:border-l lg:border-t-0 lg:overflow-y-auto">
               <TodayNote />
-              <MyFilesCard />
             </aside>
           </div>
         </motion.div>
@@ -104,6 +99,13 @@ export default function App() {
       <TaskModal />
       <FocusOverlay />
       <UndoToast />
-    </AccessKeyGate>
+    </>
+  )
+
+  return (
+    <>
+      {!previewAuth && <SyncEngineRunner />}
+      {previewAuth ? dashboard : <ClerkAuthGate>{dashboard}</ClerkAuthGate>}
+    </>
   )
 }

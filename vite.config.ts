@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import type { IncomingMessage, ServerResponse } from 'http'
 import type { Plugin } from 'vite'
 import { defineConfig, loadEnv } from 'vite'
-import { routeFilesApi } from './server/files-handler.js'
+import { handleClerkFapiProxy } from './server/clerk-proxy-handler.js'
 import { handleSyncApi } from './server/handler.js'
 
 function graphiteApiDevPlugin(): Plugin {
@@ -15,15 +15,21 @@ function graphiteApiDevPlugin(): Plugin {
         if (value !== undefined && process.env[key] === undefined) process.env[key] = value
       }
       server.middlewares.use((req, res, next) => {
-        const url = req.url?.split('?')[0]
+        const full = req.url ?? ''
+        const [url, search = ''] = full.split('?')
+        if (url === '/_clerk' || url?.startsWith('/_clerk/')) {
+          const suffix = url === '/_clerk' ? '' : url.slice('/_clerk/'.length)
+          void handleClerkFapiProxy(
+            req as IncomingMessage,
+            res as ServerResponse,
+            suffix,
+            search ? `?${search}` : '',
+          )
+          return
+        }
         if (!url?.startsWith('/api/')) return next()
         if (url === '/api/sync') {
           void handleSyncApi(req as IncomingMessage, res as ServerResponse)
-          return
-        }
-        if (url.startsWith('/api/files')) {
-          const full = req.url ?? url
-          void routeFilesApi(req as IncomingMessage, res as ServerResponse, url, `http://127.0.0.1${full}`)
           return
         }
         next()

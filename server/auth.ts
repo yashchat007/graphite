@@ -1,10 +1,8 @@
 import type { IncomingHttpHeaders } from 'http'
+import { verifyToken } from '@clerk/backend'
 import { redisConfigured } from './redis.js'
 
-export function readAppSecret(headers: IncomingHttpHeaders): string | undefined {
-  const raw = headers['x-app-secret']
-  if (typeof raw === 'string') return raw
-  if (Array.isArray(raw)) return raw[0]
+function readBearer(headers: IncomingHttpHeaders): string | undefined {
   const auth = headers.authorization
   if (typeof auth === 'string' && auth.toLowerCase().startsWith('bearer ')) {
     return auth.slice(7).trim()
@@ -12,21 +10,37 @@ export function readAppSecret(headers: IncomingHttpHeaders): string | undefined 
   return undefined
 }
 
-export function assertAuthorized(headers: IncomingHttpHeaders): { ok: true } | { ok: false; status: number; body: object } {
+export type AuthResult =
+  | { ok: true; userId: string }
+  | { ok: false; status: number; body: object }
+
+export async function assertClerkAuthorized(headers: IncomingHttpHeaders): Promise<AuthResult> {
   if (!redisConfigured()) {
-    return { ok: true }
+    return { ok: true, userId: 'local' }
   }
-  const expected = process.env.APP_SECRET
-  if (!expected) {
+
+  const secretKey = process.env.CLERK_SECRET_KEY
+  if (!secretKey) {
     return {
       ok: false,
       status: 503,
-      body: { error: 'Server missing APP_SECRET', localOnly: true },
+      body: { error: 'Server missing CLERK_SECRET_KEY', localOnly: true },
     }
   }
-  const provided = readAppSecret(headers)
-  if (provided !== expected) {
-    return { ok: false, status: 401, body: { error: 'Invalid access key' } }
+
+  const token = readBearer(headers)
+  if (!token) {
+    return { ok: false, status: 401, body: { error: 'Sign in required' } }
   }
-  return { ok: true }
+
+  try {
+    const payload = await verifyToken(token, { secretKey })
+    const userId = payload.sub
+    if (!userId) {
+      return { ok: false, status: 401, body: { error: 'Invalid session' } }
+    }
+    return { ok: true, userId }
+  } catch {
+    return { ok: false, status: 401, body: { error: 'Invalid session' } }
+  }
 }

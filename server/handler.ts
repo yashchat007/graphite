@@ -1,9 +1,9 @@
 import type { IncomingMessage, ServerResponse } from 'http'
 import { documentFromClient, mergeDocuments } from '../shared/sync-merge.js'
 import type { SyncDocument } from '../shared/sync-types.js'
-import { assertAuthorized } from './auth.js'
-import { loadPrunedRemoteState } from './load-pruned-state.js'
-import { pruneExpiredFiles } from './file-expiry.js'
+import { assertClerkAuthorized } from './auth.js'
+import { loadUserRemoteState } from './load-pruned-state.js'
+import { checkSyncRateLimit } from './rate-limit.js'
 import { redisConfigured, saveRemoteState } from './redis.js'
 
 async function readBody(req: IncomingMessage): Promise<string> {
@@ -25,7 +25,7 @@ export async function handleSyncApi(req: IncomingMessage, res: ServerResponse): 
   if (req.method === 'OPTIONS') {
     res.setHeader('Access-Control-Allow-Origin', '*')
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-app-secret, Authorization')
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization')
     res.statusCode = 204
     res.end()
     return
@@ -40,15 +40,21 @@ export async function handleSyncApi(req: IncomingMessage, res: ServerResponse): 
     return
   }
 
-  const auth = assertAuthorized(req.headers)
+  const auth = await assertClerkAuthorized(req.headers)
   if (!auth.ok) {
     sendJson(res, auth.status, auth.body)
     return
   }
 
+  const allowed = await checkSyncRateLimit(auth.userId)
+  if (!allowed) {
+    sendJson(res, 429, { error: 'Too many sync requests. Try again in a minute.' })
+    return
+  }
+
   try {
     if (req.method === 'GET') {
-      const document = await loadPrunedRemoteState()
+      const document = await loadUserRemoteState(auth.userId)
       sendJson(res, 200, { localOnly: false, document })
       return
     }
@@ -57,11 +63,10 @@ export async function handleSyncApi(req: IncomingMessage, res: ServerResponse): 
       const raw = await readBody(req)
       const payload = JSON.parse(raw || '{}') as { document?: Partial<SyncDocument> }
       const clientDoc = documentFromClient(payload.document)
-      const stored = await loadPrunedRemoteState()
+      const stored = await loadUserRemoteState(auth.userId)
       const merged = mergeDocuments(stored, clientDoc)
-      const { document: pruned } = await pruneExpiredFiles(merged)
-      await saveRemoteState(pruned)
-      sendJson(res, 200, { localOnly: false, document: pruned })
+      await saveRemoteState(auth.userId, merged)
+      sendJson(res, 200, { localOnly: false, document: merged })
       return
     }
 
