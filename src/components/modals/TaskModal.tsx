@@ -9,12 +9,20 @@ import { Button } from '../ui/Button'
 const fieldClass =
   'focus-ring field-glass w-full rounded-xl px-3 py-2 text-sm text-body outline-none'
 
+const quickTransition = { duration: 0.14, ease: 'easeOut' as const }
+
 export function TaskModal() {
-  const open = useGraphiteStore((s) => s.taskModalOpen)
+  const taskModalOpen = useGraphiteStore((s) => s.taskModalOpen)
+  const editingTaskId = useGraphiteStore((s) => s.editingTaskId)
+  const open = taskModalOpen || Boolean(editingTaskId)
+  const tasks = useGraphiteStore((s) => s.tasks)
   const lists = useGraphiteStore((s) => s.lists)
   const setTaskModalOpen = useGraphiteStore((s) => s.setTaskModalOpen)
+  const setEditingTaskId = useGraphiteStore((s) => s.setEditingTaskId)
   const addTask = useGraphiteStore((s) => s.addTask)
+  const updateTask = useGraphiteStore((s) => s.updateTask)
   const activeListId = useGraphiteStore((s) => s.activeListId)
+  const editingTask = tasks.find((t) => t.id === editingTaskId)
 
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -25,6 +33,15 @@ export function TaskModal() {
 
   useEffect(() => {
     if (!open) return
+    if (editingTask) {
+      setTitle(editingTask.title)
+      setDescription(editingTask.description)
+      setDueDate(editingTask.dueDate ?? '')
+      setDueTime(editingTask.dueTime ?? '')
+      setPriority(editingTask.priority)
+      setListId(editingTask.listId)
+      return
+    }
     const defaultDue =
       activeListId === 'today' || activeListId === 'upcoming' ? istTodayYmd() : ''
     setTitle('')
@@ -33,19 +50,35 @@ export function TaskModal() {
     setDueTime('')
     setPriority('none')
     setListId('work')
-  }, [open, activeListId])
+  }, [open, activeListId, editingTask])
+
+  const close = () => {
+    setTaskModalOpen(false)
+    setEditingTaskId(null)
+  }
 
   const save = () => {
     if (!title.trim()) return
-    addTask({
-      title: title.trim(),
-      description,
-      dueDate: dueDate || undefined,
-      dueTime: dueTime || undefined,
-      priority,
-      listId,
-    })
-    setTaskModalOpen(false)
+    if (editingTask) {
+      updateTask(editingTask.id, {
+        title: title.trim(),
+        description,
+        dueDate: dueDate || undefined,
+        dueTime: dueTime || undefined,
+        priority,
+        listId,
+      })
+    } else {
+      addTask({
+        title: title.trim(),
+        description,
+        dueDate: dueDate || undefined,
+        dueTime: dueTime || undefined,
+        priority,
+        listId,
+      })
+    }
+    close()
   }
 
   return (
@@ -61,26 +94,26 @@ export function TaskModal() {
             type="button"
             aria-label="Close modal"
             className="modal-overlay absolute inset-0 backdrop-blur-md"
-            onClick={() => setTaskModalOpen(false)}
+            onClick={close}
           />
           <motion.div
             role="dialog"
             aria-modal
             aria-labelledby="task-modal-title"
             className="glass-panel relative z-[1] max-h-[90vh] w-full max-w-lg overflow-y-auto p-6"
-            initial={{ scale: 0.96, opacity: 0 }}
+            initial={{ scale: 0.98, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0.96, opacity: 0 }}
-            transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+            exit={{ scale: 0.98, opacity: 0 }}
+            transition={quickTransition}
           >
             <div className="mb-4 flex items-center justify-between">
               <h2 id="task-modal-title" className="text-lg font-semibold text-heading">
-                New task
+                {editingTask ? 'Edit task' : 'New task'}
               </h2>
               <button
                 type="button"
                 aria-label="Close"
-                onClick={() => setTaskModalOpen(false)}
+                onClick={close}
                 className="focus-ring rounded-lg p-1 text-muted hover:bg-lavender-soft"
               >
                 <X className="h-5 w-5" />
@@ -104,7 +137,7 @@ export function TaskModal() {
             />
 
             <div className="mt-6 flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setTaskModalOpen(false)}>
+              <Button variant="ghost" onClick={close}>
                 Cancel
               </Button>
               <Button variant="primary" onClick={save}>

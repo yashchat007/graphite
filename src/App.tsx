@@ -15,13 +15,12 @@ import { FocusOverlay } from './components/focus/FocusOverlay'
 import { TodayNote } from './features/tasks/TodayNote'
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
 import { nowIso } from './lib/sync-document'
-import { createSeedTasks } from './lib/seed'
+import { AppLoadingSkeleton } from './components/layout/AppLoadingSkeleton'
+import { createDemoSeedTasks, previewAuth } from './lib/sync-bootstrap'
 import { ClerkAuthGate } from './components/auth/ClerkAuthGate'
 import { GraphiteErrorBoundary } from './components/feedback/GraphiteErrorBoundary'
 import { useFocusStopwatchClock } from './hooks/useFocusStopwatchClock'
 import { useGraphiteStore } from './store/useGraphiteStore'
-
-const previewAuth = import.meta.env.VITE_GRAPHITE_PREVIEW_AUTH === '1'
 
 export default function App() {
   const hydrated = useGraphiteStore((s) => s.hydrated)
@@ -48,8 +47,8 @@ export default function App() {
         tombstones: state.tombstones ?? [],
       })
       const next = useGraphiteStore.getState()
-      if (!next.seeded || (next.tasks?.length ?? 0) === 0) {
-        useGraphiteStore.setState({ tasks: createSeedTasks(), seeded: true })
+      if (previewAuth && (!next.seeded || (next.tasks?.length ?? 0) === 0)) {
+        useGraphiteStore.setState({ tasks: createDemoSeedTasks(), seeded: true })
       }
       setHydrated(true)
     }
@@ -59,11 +58,7 @@ export default function App() {
   }, [setHydrated])
 
   if (!hydrated) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-bg text-sm text-muted">
-        Loading Graphite…
-      </div>
-    )
+    return <AppLoadingSkeleton />
   }
 
   const dashboard = (
@@ -73,7 +68,7 @@ export default function App() {
         className="mx-3 my-3 min-h-[calc(100vh-1.5rem)] lg:mx-6 lg:my-6"
         initial={{ opacity: 0, scale: 0.98 }}
         animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.45, ease: 'easeOut' }}
+        transition={{ duration: 0.14, ease: 'easeOut' }}
       >
         <motion.div className="glass-panel flex min-h-[calc(100vh-1.5rem)] flex-col overflow-visible lg:min-h-[calc(100vh-3rem)] lg:flex-row">
           <Sidebar />

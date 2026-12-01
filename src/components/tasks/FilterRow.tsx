@@ -37,6 +37,7 @@ export function FilterRow() {
           onClose={close}
           anchorRef={listAnchor}
           minWidth={160}
+          className="dropdown-opaque"
         >
           {[{ value: 'all', label: 'All lists' }, ...lists.map((l) => ({ value: l.id, label: l.name }))].map(
             (o) => (
@@ -64,6 +65,7 @@ export function FilterRow() {
           onClose={close}
           anchorRef={priorityAnchor}
           minWidth={140}
+          className="dropdown-opaque"
         >
           {[
             { value: 'all', label: 'Any' },

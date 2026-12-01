@@ -14,8 +14,9 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Check, ChevronDown, Copy, MoreHorizontal, Star, Trash2 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { Check, ChevronDown, Copy, MoreHorizontal, Pencil, Play, Star, Trash2 } from 'lucide-react'
+import { buildMoveToListMenuItems } from '../../lib/task-menu-items'
+import { useRef, useState } from 'react'
 import { useCompletedSectionTasks } from '../../hooks/useCompletedTasks'
 import { useVisibleTasks } from '../../hooks/useVisibleTasks'
 import { parseDisplayTimeRange } from '../../lib/nlp-parser'
@@ -95,10 +96,10 @@ function TaskCardBody({ task, index, sortable = true }: TaskCardProps) {
     isDragging,
   } = useSortable({ id: task.id, disabled: !sortable || task.completed })
 
-  const expandedTaskId = useGraphiteStore((s) => s.expandedTaskId)
-  const selectedTaskId = useGraphiteStore((s) => s.selectedTaskId)
-  const setExpanded = useGraphiteStore((s) => s.setExpandedTaskId)
+  const setEditingTaskId = useGraphiteStore((s) => s.setEditingTaskId)
   const setSelected = useGraphiteStore((s) => s.setSelectedTaskId)
+  const startStopwatch = useGraphiteStore((s) => s.startStopwatch)
+  const stopwatchFocusTaskId = useGraphiteStore((s) => s.stopwatch.focusTaskId)
   const completeTask = useGraphiteStore((s) => s.completeTask)
   const uncompleteTask = useGraphiteStore((s) => s.uncompleteTask)
   const toggleStar = useGraphiteStore((s) => s.toggleStar)
@@ -107,20 +108,14 @@ function TaskCardBody({ task, index, sortable = true }: TaskCardProps) {
   const updateTask = useGraphiteStore((s) => s.updateTask)
   const lists = useGraphiteStore((s) => s.lists)
 
-  const expanded = expandedTaskId === task.id
-  const selected = selectedTaskId === task.id
+  const focusLoaded = stopwatchFocusTaskId === task.id
   const [menuOpen, setMenuOpen] = useState(false)
   const [completing, setCompleting] = useState(false)
   const menuAnchor = useRef<HTMLButtonElement>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
 
-  useEffect(() => {
-    if (selected && scrollRef.current) {
-      scrollRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-    }
-  }, [selected])
-
   const listName = lists.find((l) => l.id === task.listId)?.name ?? task.listId
+  const moveItems = buildMoveToListMenuItems(lists, task.listId)
   const isDone = task.completed
   const isStarred = task.starred && !isDone
 
@@ -148,7 +143,9 @@ function TaskCardBody({ task, index, sortable = true }: TaskCardProps) {
       hoverLift={!isDone}
       cursorGlow={!isDone}
       className={`group p-4 md:p-5 ${sortable ? 'cursor-grab active:cursor-grabbing' : ''} ${
-        selected ? 'ring-1 ring-[color-mix(in_srgb,var(--aurora-accent)_45%,transparent)]' : ''
+        focusLoaded
+          ? 'ring-2 ring-[color-mix(in_srgb,var(--aurora-accent)_55%,transparent)] bg-[color-mix(in_srgb,var(--aurora-accent)_8%,white)]'
+          : ''
       } ${isStarred ? 'border-l-2 pl-[calc(1rem-2px)] md:pl-[calc(1.25rem-2px)]' : ''}`}
       style={
         isStarred
@@ -160,17 +157,16 @@ function TaskCardBody({ task, index, sortable = true }: TaskCardProps) {
       }
       onClick={() => {
         setSelected(task.id)
-        setExpanded(expanded ? null : task.id)
+        setEditingTaskId(task.id)
       }}
       role="button"
       tabIndex={0}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
           setSelected(task.id)
-          setExpanded(expanded ? null : task.id)
+          setEditingTaskId(task.id)
         }
       }}
-      aria-expanded={expanded}
     >
       <motion.div layout="position">
         <div className="flex items-start gap-3">
@@ -189,17 +185,22 @@ function TaskCardBody({ task, index, sortable = true }: TaskCardProps) {
               )}
             </div>
 
-            <h3
-              className={`text-base font-semibold text-heading ${!expanded ? 'line-clamp-1' : ''} ${
-                isDone || completing ? 'line-through decoration-muted/80' : ''
-              }`}
-            >
-              {task.title}
-            </h3>
+            <div className="flex items-start justify-between gap-2">
+              <h3
+                className={`text-base font-semibold text-heading line-clamp-2 ${
+                  isDone || completing ? 'line-through decoration-muted/80' : ''
+                }`}
+              >
+                {task.title}
+              </h3>
+              {focusLoaded ? (
+                <span className="shrink-0 rounded-full bg-[color-mix(in_srgb,var(--aurora-accent)_18%,white)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#5f4fc5]">
+                  Focus
+                </span>
+              ) : null}
+            </div>
 
-            <p className={`mt-1 text-sm text-muted ${expanded ? '' : 'line-clamp-2'}`}>
-              {task.description || 'No description yet.'}
-            </p>
+            <p className="mt-1 line-clamp-2 text-sm text-muted">{task.description || 'No description yet.'}</p>
 
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <Chip variant="muted">{listName}</Chip>
@@ -212,6 +213,21 @@ function TaskCardBody({ task, index, sortable = true }: TaskCardProps) {
           </div>
 
           <div className="flex shrink-0 flex-col items-center gap-1">
+            {!isDone && (
+              <button
+                type="button"
+                aria-label="Load in focus timer"
+                title="Focus"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setSelected(task.id)
+                  startStopwatch(task.id)
+                }}
+                className="focus-ring rounded-lg p-1 text-muted opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 hover:text-[#5f4fc5]"
+              >
+                <Play className="h-4 w-4" fill="currentColor" />
+              </button>
+            )}
             {!isDone && (
               <button
                 type="button"
@@ -246,25 +262,47 @@ function TaskCardBody({ task, index, sortable = true }: TaskCardProps) {
               onClose={() => setMenuOpen(false)}
               anchorRef={menuAnchor}
               align="right"
-              minWidth={168}
+              minWidth={188}
+              className="dropdown-opaque"
             >
-              {[
-                { icon: Copy, label: 'Duplicate', action: () => duplicateTask(task.id) },
-                { icon: Copy, label: 'Move to Work', action: () => updateTask(task.id, { listId: 'work' }) },
-                { icon: Copy, label: 'Move to Personal', action: () => updateTask(task.id, { listId: 'personal' }) },
-                { icon: Trash2, label: 'Delete', action: () => deleteTask(task.id) },
-              ].map((item) => (
+              <MenuItem
+                onClick={() => {
+                  setEditingTaskId(task.id)
+                  setMenuOpen(false)
+                }}
+              >
+                <Pencil className="h-3.5 w-3.5 shrink-0 text-muted" />
+                Edit
+              </MenuItem>
+              <MenuItem
+                onClick={() => {
+                  duplicateTask(task.id)
+                  setMenuOpen(false)
+                }}
+              >
+                <Copy className="h-3.5 w-3.5 shrink-0 text-muted" />
+                Duplicate
+              </MenuItem>
+              {moveItems.map((item) => (
                 <MenuItem
-                  key={item.label}
+                  key={item.listId}
                   onClick={() => {
-                    item.action()
+                    if (!item.disabled) updateTask(task.id, { listId: item.listId })
                     setMenuOpen(false)
                   }}
                 >
-                  <item.icon className="h-3.5 w-3.5 shrink-0 text-muted" />
-                  {item.label}
+                  <span className={item.disabled ? 'text-faint' : ''}>{item.label}</span>
                 </MenuItem>
               ))}
+              <MenuItem
+                onClick={() => {
+                  deleteTask(task.id)
+                  setMenuOpen(false)
+                }}
+              >
+                <Trash2 className="h-3.5 w-3.5 shrink-0 text-muted" />
+                Delete
+              </MenuItem>
             </FloatingMenu>
           </div>
         </div>
@@ -297,8 +335,8 @@ function TaskCardBody({ task, index, sortable = true }: TaskCardProps) {
       style={style}
       initial={{ opacity: 0, y: 12, scale: 0.98 }}
       animate={{ opacity: isDragging ? 0.85 : isDone ? 0.55 : 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, x: -40, transition: { duration: 0.25 } }}
-      transition={{ delay: index * 0.04, type: 'spring', stiffness: 260, damping: 26 }}
+      exit={{ opacity: 0, transition: { duration: 0.12 } }}
+      transition={{ delay: Math.min(index * 0.02, 0.08), duration: 0.14, ease: 'easeOut' }}
       {...attributes}
       {...listeners}
     >
@@ -402,10 +440,19 @@ export function TaskList() {
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
       <SortableContext items={openTasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
         <div className="relative z-0 flex flex-col gap-3">
-          <AnimatePresence mode="popLayout">
-            {openTasks.map((task, i) => (
-              <SortableTaskCard key={task.id} task={task} index={i} />
-            ))}
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={activeListId}
+              className="flex flex-col gap-3"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.13, ease: 'easeOut' }}
+            >
+              {openTasks.map((task, i) => (
+                <SortableTaskCard key={task.id} task={task} index={i} />
+              ))}
+            </motion.div>
           </AnimatePresence>
 
           {showCompletedSection && (

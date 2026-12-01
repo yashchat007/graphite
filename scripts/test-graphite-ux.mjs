@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict'
+import { authHashRouteFromLocation } from '../src/lib/auth-hash-route.ts'
+import { buildMoveToListMenuItems } from '../src/lib/task-menu-items.ts'
+function shouldSeedDemoTasks(remoteTaskCount, local) {
+  if (remoteTaskCount > 0) return false
+  if (local.seeded || local.tasksLength > 0) return false
+  return true
+}
+
+assert.equal(authHashRouteFromLocation({ hash: '#/sign-up' }), 'sign-up')
+assert.equal(authHashRouteFromLocation({ hash: '#/sign-up?redirect_url=%2F' }), 'sign-up')
+assert.equal(authHashRouteFromLocation({ hash: '#/sign-in' }), 'sign-in')
+
+const lists = [
+  { id: 'work', name: 'Work' },
+  { id: 'study', name: 'Study' },
+]
+const menu = buildMoveToListMenuItems(lists, 'work')
+assert.ok(menu.find((m) => m.listId === 'study' && !m.disabled))
+assert.ok(menu.find((m) => m.listId === 'work' && m.disabled))
+
+assert.equal(shouldSeedDemoTasks(3, { seeded: false, tasksLength: 0 }), false)
+assert.equal(shouldSeedDemoTasks(0, { seeded: true, tasksLength: 2 }), false)
+assert.equal(shouldSeedDemoTasks(0, { seeded: false, tasksLength: 0 }), true)
+
+console.log('test-graphite-ux.mjs: ok')

@@ -11,7 +11,7 @@ export function CommandPalette() {
   const lists = useGraphiteStore((s) => s.lists)
   const setActiveListId = useGraphiteStore((s) => s.setActiveListId)
   const setSelectedTaskId = useGraphiteStore((s) => s.setSelectedTaskId)
-  const setExpandedTaskId = useGraphiteStore((s) => s.setExpandedTaskId)
+  const setEditingTaskId = useGraphiteStore((s) => s.setEditingTaskId)
   const setTaskModalOpen = useGraphiteStore((s) => s.setTaskModalOpen)
   const setFocusMode = useGraphiteStore((s) => s.setFocusMode)
 
@@ -38,7 +38,7 @@ export function CommandPalette() {
       const task = tasks.find((t) => t.id === item.id)
       if (task) setActiveListId(resolveActiveListForTask(task))
       setSelectedTaskId(item.id)
-      setExpandedTaskId(item.id)
+      setEditingTaskId(item.id)
     }
     if (item.type === 'list') setActiveListId(item.id)
     if (item.type === 'action' && item.id === 'new') setTaskModalOpen(true)
@@ -59,17 +59,17 @@ export function CommandPalette() {
           <button
             type="button"
             aria-label="Close palette"
-            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+            className="absolute inset-0 bg-black/68 backdrop-blur-[2px]"
             onClick={() => setOpen(false)}
           />
           <motion.div
             role="dialog"
             aria-label="Command palette"
-            className="glass-panel relative z-[1] w-full max-w-xl overflow-hidden"
-            initial={{ scale: 0.96, y: -8 }}
-            animate={{ scale: 1, y: 0 }}
-            exit={{ scale: 0.96, y: -8 }}
-            transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+            className="relative z-[1] w-full max-w-xl overflow-hidden rounded-2xl border border-lavender/25 bg-[rgba(255,255,255,0.96)] shadow-2xl shadow-[rgba(45,37,80,0.2)]"
+            initial={{ scale: 0.98, y: -6, opacity: 0 }}
+            animate={{ scale: 1, y: 0, opacity: 1 }}
+            exit={{ scale: 0.98, y: -6, opacity: 0 }}
+            transition={{ duration: 0.14, ease: 'easeOut' }}
           >
             <div className="flex items-center gap-2 border-b border-lavender/15 px-4 py-3">
               <Search className="h-4 w-4 text-muted" />
@@ -78,7 +78,7 @@ export function CommandPalette() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search tasks, lists, actions…"
-                className="flex-1 bg-transparent text-sm text-heading outline-none placeholder:text-faint"
+                className="flex-1 bg-transparent text-sm font-medium text-[#2d2550] outline-none placeholder:text-[#6b6484]"
               />
             </div>
             <ul className="max-h-80 overflow-y-auto p-2">
@@ -89,7 +89,7 @@ export function CommandPalette() {
                   <li key={`${item.type}-${item.id}`}>
                     <button
                       type="button"
-                      className="focus-ring flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm text-body hover:bg-lavender-soft"
+                      className="focus-ring flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm font-medium text-[#2d2550] hover:bg-lavender-soft"
                       onClick={() => run(item)}
                     >
                       <span>{item.label}</span>

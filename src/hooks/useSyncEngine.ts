@@ -1,6 +1,7 @@
 import { useClerk } from '@clerk/react'
 import { useEffect, useRef } from 'react'
 import { isClerkClientSignedIn } from '../lib/clerk-auth-state'
+import { createDemoSeedTasks, shouldSeedDemoTasks } from '../lib/sync-bootstrap'
 import { applySyncDocument, fetchSync, getLocalSyncDocument, pushSync } from '../lib/sync-client'
 import { useGraphiteStore } from '../store/useGraphiteStore'
 import { useSyncStore } from '../store/useSyncStore'
@@ -74,7 +75,7 @@ async function flushSyncPush(getTokenRef: GetTokenRef) {
   }
 }
 
-async function pullRemoteState(getToken: () => Promise<string | null>) {
+async function pullRemoteState(getToken: () => Promise<string | null>, getTokenRef: GetTokenRef) {
   const { setSyncStatus, setLastSyncedAt, setSyncError } = useSyncStore.getState()
 
   if (!navigator.onLine) {
@@ -101,12 +102,17 @@ async function pullRemoteState(getToken: () => Promise<string | null>) {
       return
     }
     if (result.document) {
-      const remote = result.document
-      const hasRemoteData =
-        remote.tasks.length > 0 || remote.lists.length > 0 || remote.todayNote.length > 0
+      applySyncDocument(result.document)
       const local = useGraphiteStore.getState()
-      const hasLocal = local.tasks.length > 0
-      if (hasRemoteData || !hasLocal) applySyncDocument(remote)
+      if (
+        shouldSeedDemoTasks(result.document.tasks.length, {
+          seeded: local.seeded,
+          tasksLength: useGraphiteStore.getState().tasks.length,
+        })
+      ) {
+        useGraphiteStore.setState({ tasks: createDemoSeedTasks(), seeded: true })
+        scheduleSyncPush(getTokenRef)
+      }
     }
     setSyncStatus('synced')
     setLastSyncedAt(new Date().toISOString())
@@ -153,15 +159,16 @@ export function useSyncEngine() {
   useEffect(() => {
     if (!signedIn || !hydrated) return
 
-    void pullRemoteState(() => getTokenRef.current?.() ?? Promise.resolve(null))
+    useSyncStore.getState().setSyncStatus('syncing')
+    const pull = () => void pullRemoteState(() => getTokenRef.current?.() ?? Promise.resolve(null), getTokenRef)
+
+    pull()
 
     const onVis = () => {
-      if (document.visibilityState === 'visible') {
-        void pullRemoteState(() => getTokenRef.current?.() ?? Promise.resolve(null))
-      }
+      if (document.visibilityState === 'visible') pull()
     }
     const onOnline = () => {
-      void pullRemoteState(() => getTokenRef.current?.() ?? Promise.resolve(null))
+      pull()
       scheduleSyncPush(getTokenRef)
     }
     const onOffline = () => useSyncStore.getState().setSyncStatus('offline')
@@ -171,7 +178,7 @@ export function useSyncEngine() {
     window.addEventListener('offline', onOffline)
 
     const interval = window.setInterval(
-      () => void pullRemoteState(() => getTokenRef.current?.() ?? Promise.resolve(null)),
+      () => void pullRemoteState(() => getTokenRef.current?.() ?? Promise.resolve(null), getTokenRef),
       PULL_INTERVAL_MS,
     )
 
