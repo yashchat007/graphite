@@ -64,19 +64,25 @@ export async function pushSync(
 
 export function applySyncDocument(doc: SyncDocument) {
   const state = useGraphiteStore.getState()
+  const epoch = new Date(0).toISOString()
   const local = buildSyncDocument({
     tasks: state.tasks,
     lists: state.lists,
-    todayNote: state.todayNote,
-    todayNoteUpdatedAt: state.todayNoteUpdatedAt,
+    todayNote: '',
+    todayNoteUpdatedAt: epoch,
     tombstones: state.tombstones,
   })
-  const merged = mergeDocuments(local, doc)
+  const remoteUser = {
+    ...doc,
+    todayNote: '',
+    todayNoteUpdatedAt: epoch,
+  }
+  const merged = mergeDocuments(local, remoteUser)
   useGraphiteStore.setState({
     tasks: merged.tasks.map(syncToTask),
     lists: merged.lists.map(syncToList),
-    todayNote: merged.todayNote,
-    todayNoteUpdatedAt: merged.todayNoteUpdatedAt,
+    todayNote: doc.todayNote,
+    todayNoteUpdatedAt: doc.todayNoteUpdatedAt,
     tombstones: merged.tombstones,
     seeded: true,
   })

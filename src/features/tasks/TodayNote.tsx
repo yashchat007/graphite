@@ -10,7 +10,10 @@ export function TodayNote() {
     <GlassCard className="p-5">
       <div className="mb-3 flex items-center gap-2">
         <StickyNote className="h-4 w-4 text-muted" />
-        <h2 className="text-sm font-semibold text-heading">Today note</h2>
+        <div>
+          <h2 className="text-sm font-semibold text-heading">Today note</h2>
+          <p className="text-xs text-muted">Shared with everyone signed in</p>
+        </div>
       </div>
       <label className="sr-only" htmlFor="today-note">
         Today note

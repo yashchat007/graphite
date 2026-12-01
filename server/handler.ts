@@ -2,7 +2,12 @@ import type { IncomingMessage, ServerResponse } from 'http'
 import { documentFromClient, mergeDocuments } from '../shared/sync-merge.js'
 import type { SyncDocument } from '../shared/sync-types.js'
 import { assertClerkAuthorized } from './auth.js'
-import { loadUserRemoteState } from './load-pruned-state.js'
+import { loadUserRemoteState, loadUserStoredDocument } from './load-pruned-state.js'
+import {
+  applySharedTodayNoteFromClient,
+  attachSharedTodayNote,
+  userDocWithoutTodayNote,
+} from './shared-today-note.js'
 import { checkSyncRateLimit } from './rate-limit.js'
 import { redisConfigured, saveRemoteState } from './redis.js'
 
@@ -63,10 +68,19 @@ export async function handleSyncApi(req: IncomingMessage, res: ServerResponse): 
       const raw = await readBody(req)
       const payload = JSON.parse(raw || '{}') as { document?: Partial<SyncDocument> }
       const clientDoc = documentFromClient(payload.document)
-      const stored = await loadUserRemoteState(auth.userId)
-      const merged = mergeDocuments(stored, clientDoc)
-      await saveRemoteState(auth.userId, merged)
-      sendJson(res, 200, { localOnly: false, document: merged })
+      const stored = await loadUserStoredDocument(auth.userId)
+      const epoch = new Date(0).toISOString()
+      const mergedUser = mergeDocuments(
+        userDocWithoutTodayNote(stored),
+        { ...clientDoc, todayNote: '', todayNoteUpdatedAt: epoch },
+      )
+      const shared = await applySharedTodayNoteFromClient(auth.userId, stored, {
+        text: clientDoc.todayNote,
+        updatedAt: clientDoc.todayNoteUpdatedAt,
+      })
+      await saveRemoteState(auth.userId, userDocWithoutTodayNote(mergedUser))
+      const responseDoc = attachSharedTodayNote(mergedUser, shared)
+      sendJson(res, 200, { localOnly: false, document: responseDoc })
       return
     }
 

@@ -11,7 +11,7 @@ React, Vite, TypeScript, Tailwind CSS, Framer Motion, Zustand, Clerk, Vercel ser
 - Tasks with stars, completion, drag-and-drop reorder, due dates, and NLP quick-add
 - Smart lists: Inbox, Today, Upcoming, Starred, and Completed
 - Focus stopwatch tied to the task you are working on
-- Google sign-in via Clerk with per-user sync in Redis
+- Google sign-in via Clerk with per-user task sync in Redis and one shared today note (`graphite:shared:today-note`)
 - Installable PWA with offline-friendly local state
 
 ## Environment
