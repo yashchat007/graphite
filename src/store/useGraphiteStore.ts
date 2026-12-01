@@ -26,6 +26,8 @@ import { stopwatchPause, stopwatchReset, stopwatchStart } from '../lib/stopwatch
 
 export interface GraphiteState {
   hydrated: boolean
+  /** Persist rehydrate finished for current Clerk user; dashboard waits on sync GET. */
+  persistBootstrapped: boolean
   seeded: boolean
   tasks: Task[]
   lists: TaskList[]
@@ -54,6 +56,7 @@ export interface GraphiteState {
   quickAddDraft: string
 
   setHydrated: (v: boolean) => void
+  setPersistBootstrapped: (v: boolean) => void
   setActiveListId: (id: string) => void
   setFilters: (f: Partial<Pick<GraphiteState, 'filterListId' | 'filterPriority'>>) => void
   setExpandedTaskId: (id: string | null) => void
@@ -124,6 +127,7 @@ export const useGraphiteStore = create<GraphiteState>()(
   persist(
     (set, get) => ({
       hydrated: false,
+      persistBootstrapped: false,
       seeded: false,
       tasks: [],
       lists: [...SEED_LISTS],
@@ -150,6 +154,7 @@ export const useGraphiteStore = create<GraphiteState>()(
       quickAddDraft: '',
 
       setHydrated: (v) => set({ hydrated: v }),
+      setPersistBootstrapped: (v) => set({ persistBootstrapped: v }),
       setActiveListId: (id) => set({ activeListId: id }),
       setFilters: (f) => set(f),
       setExpandedTaskId: (id) => set({ expandedTaskId: id }),

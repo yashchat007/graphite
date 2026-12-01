@@ -86,6 +86,10 @@ assert.ok(
   'sign-in phase must not wait on task-store hydrated',
 )
 assert.ok(gate.includes('DashboardHydrationGate'), 'dashboard only gates on hydrated')
+assert.ok(
+  !gate.includes('persistBootstrapped'),
+  'auth gate does not reference persist bootstrap',
+)
 assert.ok(gate.includes('UserScopedHydrationRunner'), 'per-user persist runs before dashboard gate')
 
 let activePersistUserId = null

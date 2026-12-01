@@ -3,6 +3,7 @@ import { documentFromClient, mergeDocuments } from '../shared/sync-merge.js'
 import type { SyncDocument } from '../shared/sync-types.js'
 import { assertClerkAuthorized } from './auth.js'
 import { loadUserRemoteState } from './load-pruned-state.js'
+import { maybeRunLeakCleanup } from './leak-cleanup.js'
 import { checkSyncRateLimit } from './rate-limit.js'
 import { redisConfigured, saveRemoteState } from './redis.js'
 
@@ -54,6 +55,7 @@ export async function handleSyncApi(req: IncomingMessage, res: ServerResponse): 
 
   try {
     if (req.method === 'GET') {
+      await maybeRunLeakCleanup(auth.userId)
       const document = await loadUserRemoteState(auth.userId)
       sendJson(res, 200, { localOnly: false, document })
       return
