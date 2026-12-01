@@ -191,6 +191,7 @@ export function useSyncEngine() {
         state.tasks !== prev.tasks ||
         state.lists !== prev.lists ||
         state.todayNote !== prev.todayNote ||
+        state.todayNoteCustomized !== prev.todayNoteCustomized ||
         state.tombstones !== prev.tombstones
       if (syncFieldsChanged) scheduleSyncPush(getTokenRef)
     })

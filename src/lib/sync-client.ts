@@ -1,5 +1,6 @@
 import { mergeDocuments } from '../../shared/sync-merge'
 import type { SyncDocument } from '../../shared/sync-types'
+import { effectiveTodayNote, inferTodayNoteCustomized } from '../../shared/today-note'
 import { buildSyncDocument } from './sync-document'
 import { useGraphiteStore } from '../store/useGraphiteStore'
 import { syncToList, syncToTask } from './sync-document'
@@ -69,13 +70,20 @@ export function applySyncDocument(doc: SyncDocument) {
     lists: state.lists,
     todayNote: state.todayNote,
     todayNoteUpdatedAt: state.todayNoteUpdatedAt,
+    todayNoteCustomized: state.todayNoteCustomized,
     tombstones: state.tombstones,
   })
   const merged = mergeDocuments(local, doc)
+  const noteFields = {
+    todayNote: merged.todayNote,
+    todayNoteUpdatedAt: merged.todayNoteUpdatedAt,
+    todayNoteCustomized: merged.todayNoteCustomized,
+  }
   useGraphiteStore.setState({
     tasks: merged.tasks.map(syncToTask),
     lists: merged.lists.map(syncToList),
-    todayNote: merged.todayNote,
+    todayNote: effectiveTodayNote(noteFields),
+    todayNoteCustomized: inferTodayNoteCustomized(noteFields),
     todayNoteUpdatedAt: merged.todayNoteUpdatedAt,
     tombstones: merged.tombstones,
     seeded: true,
@@ -84,11 +92,13 @@ export function applySyncDocument(doc: SyncDocument) {
 
 export function getLocalSyncDocument(): SyncDocument {
   const state = useGraphiteStore.getState()
+  const customized = state.todayNoteCustomized
   return buildSyncDocument({
     tasks: state.tasks,
     lists: state.lists,
-    todayNote: state.todayNote,
+    todayNote: customized ? state.todayNote : '',
     todayNoteUpdatedAt: state.todayNoteUpdatedAt,
+    todayNoteCustomized: customized,
     tombstones: state.tombstones,
   })
 }

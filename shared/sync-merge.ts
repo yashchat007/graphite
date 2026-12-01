@@ -1,8 +1,5 @@
 import type { SyncDocument, SyncList, SyncTask, Tombstone } from './sync-types.js'
-
-function maxIso(a: string, b: string): string {
-  return a >= b ? a : b
-}
+import { mergeTodayNoteFields } from './today-note.js'
 
 function tombstoneMap(tombstones: Tombstone[]): Map<string, Tombstone> {
   const map = new Map<string, Tombstone>()
@@ -54,15 +51,14 @@ export function mergeDocuments(left: SyncDocument, right: SyncDocument): SyncDoc
   const ts = tombstoneMap(tombstones)
   const tasks = mergeTasks(left.tasks, right.tasks, ts)
   const lists = mergeLists(left.lists, right.lists, ts)
-  const todayNoteUpdatedAt = maxIso(left.todayNoteUpdatedAt, right.todayNoteUpdatedAt)
-  const todayNote =
-    todayNoteUpdatedAt === left.todayNoteUpdatedAt ? left.todayNote : right.todayNote
+  const noteFields = mergeTodayNoteFields(left, right)
 
   return {
     tasks,
     lists,
-    todayNote,
-    todayNoteUpdatedAt,
+    todayNote: noteFields.todayNote,
+    todayNoteUpdatedAt: noteFields.todayNoteUpdatedAt,
+    todayNoteCustomized: noteFields.todayNoteCustomized,
     tombstones,
   }
 }
@@ -74,6 +70,7 @@ export function documentFromClient(input: Partial<SyncDocument> | null | undefin
     lists: input.lists ?? [],
     todayNote: input.todayNote ?? '',
     todayNoteUpdatedAt: input.todayNoteUpdatedAt ?? new Date(0).toISOString(),
+    todayNoteCustomized: input.todayNoteCustomized,
     tombstones: input.tombstones ?? [],
   }
 }
