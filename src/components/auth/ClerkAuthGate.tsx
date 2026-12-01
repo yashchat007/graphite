@@ -111,7 +111,23 @@ function SignInShell() {
             </div>
           </GlassCard>
           <div className="auth-clerk-column w-full min-w-0 [&_.cl-rootBox]:!mx-0 [&_.cl-rootBox]:!w-full [&_.cl-rootBox]:!max-w-none [&_.cl-cardBox]:!w-full [&_.cl-cardBox]:!max-w-none [&_.cl-card]:!w-full [&_.cl-card]:!max-w-none">
-            {isSignUp ? (
+            <div
+              className={`auth-clerk-pane auth-clerk-pane--sign-in${isSignUp ? ' auth-clerk-pane--hidden' : ''}`}
+              aria-hidden={isSignUp}
+            >
+              <SignIn
+                key="graphite-clerk-sign-in"
+                appearance={clerkAppearance}
+                routing="hash"
+                signUpUrl={signUpUrl}
+                forceRedirectUrl={forceRedirectUrl}
+                signUpForceRedirectUrl={forceRedirectUrl}
+              />
+            </div>
+            <div
+              className={`auth-clerk-pane auth-clerk-pane--sign-up${isSignUp ? '' : ' auth-clerk-pane--hidden'}`}
+              aria-hidden={!isSignUp}
+            >
               <SignUp
                 key="graphite-clerk-sign-up"
                 appearance={clerkAppearance}
@@ -121,16 +137,7 @@ function SignInShell() {
                 signInForceRedirectUrl={forceRedirectUrl}
                 oauthFlow="redirect"
               />
-            ) : (
-              <SignIn
-                key="graphite-clerk-sign-in"
-                appearance={clerkAppearance}
-                routing="hash"
-                signUpUrl={signUpUrl}
-                forceRedirectUrl={forceRedirectUrl}
-                signUpForceRedirectUrl={forceRedirectUrl}
-              />
-            )}
+            </div>
           </div>
         </motion.div>
       </div>

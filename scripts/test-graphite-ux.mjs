@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { authHashRouteFromLocation } from '../src/lib/auth-hash-route.ts'
 import { buildMoveToListMenuItems } from '../src/lib/task-menu-items.ts'
+
 function shouldSeedDemoTasks(remoteTaskCount, local) {
   if (remoteTaskCount > 0) return false
   if (local.seeded || local.tasksLength > 0) return false
@@ -10,6 +12,11 @@ function shouldSeedDemoTasks(remoteTaskCount, local) {
 assert.equal(authHashRouteFromLocation({ hash: '#/sign-up' }), 'sign-up')
 assert.equal(authHashRouteFromLocation({ hash: '#/sign-up?redirect_url=%2F' }), 'sign-up')
 assert.equal(authHashRouteFromLocation({ hash: '#/sign-in' }), 'sign-in')
+assert.equal(
+  authHashRouteFromLocation({ hash: '#/sign-in?redirect_url=https%3A%2F%2Fx%2F%23%2Fsign-up' }),
+  'sign-in',
+  'redirect_url query must not flip route',
+)
 
 const lists = [
   { id: 'work', name: 'Work' },
@@ -28,14 +35,16 @@ assert.equal(tasksAreDemoSeedsOnly([{ id: 'seed-1' }]), true)
 assert.equal(tasksAreDemoSeedsOnly([{ id: 'seed-1' }, { id: 'real-9' }]), false)
 assert.equal(shouldSeedDemoTasks(0, { seeded: false, tasksLength: 0 }), true)
 
-import { readFileSync } from 'node:fs'
-
 const gate = readFileSync(new URL('../src/components/auth/ClerkAuthGate.tsx', import.meta.url), 'utf8')
 const shell = gate.slice(gate.indexOf('function SignInShell'), gate.indexOf('function SessionTaskShell'))
-assert.ok(shell.includes('isSignUp ?'), 'SignInShell must branch on sign-up hash')
-assert.ok(shell.includes('<SignUp'), 'SignUp branch required')
-assert.ok(shell.includes('<SignIn'), 'SignIn branch required')
-const bothMounted = /<SignIn[\s\S]*\/>\s*<SignUp/.test(shell) || /<SignUp[\s\S]*\/>\s*<SignIn/.test(shell)
-assert.equal(bothMounted, false, 'SignIn and SignUp must not be sibling-mounted')
+assert.ok(shell.includes('auth-clerk-pane'), 'dual Clerk panes required')
+assert.ok(shell.includes('auth-clerk-pane--hidden'), 'inactive pane must hide via CSS class')
+assert.ok(
+  /<SignIn[\s\S]*\/>\s*<\/div>[\s\S]*<SignUp/.test(shell) ||
+    /<SignUp[\s\S]*\/>\s*<\/div>[\s\S]*<SignIn/.test(shell),
+  'SignIn and SignUp must both be mounted (stable keys)',
+)
+assert.ok(shell.includes('key="graphite-clerk-sign-in"'), 'stable SignIn key')
+assert.ok(shell.includes('key="graphite-clerk-sign-up"'), 'stable SignUp key')
 
 console.log('test-graphite-ux.mjs: ok')
