@@ -145,7 +145,6 @@ function SignInShell() {
                 key="graphite-sign-up"
                 appearance={clerkAppearance}
                 routing="hash"
-                signUpUrl={signUpUrl}
                 signInUrl={signInUrl}
                 forceRedirectUrl={forceRedirectUrl}
                 signInForceRedirectUrl={forceRedirectUrl}
