@@ -24,6 +24,7 @@ import { priorityColor, VAR_COMPLETE, VAR_STARRED } from '../../lib/theme-states
 import { dueLabel } from '../../lib/task-utils'
 import type { Task } from '../../lib/types'
 import { useGraphiteStore } from '../../store/useGraphiteStore'
+import { quickEase } from '../../lib/motion'
 import { Chip } from '../ui/Chip'
 import { FloatingMenu, MenuItem } from '../ui/FloatingMenu'
 import { GlassCard } from '../ui/GlassCard'
@@ -101,6 +102,7 @@ function TaskCardBody({ task, index, sortable = true }: TaskCardProps) {
   const startStopwatch = useGraphiteStore((s) => s.startStopwatch)
   const setStopwatchFocusTask = useGraphiteStore((s) => s.setStopwatchFocusTask)
   const stopwatchFocusTaskId = useGraphiteStore((s) => s.stopwatch.focusTaskId)
+  const listInteractionBlockUntil = useGraphiteStore((s) => s.listInteractionBlockUntil)
   const completeTask = useGraphiteStore((s) => s.completeTask)
   const uncompleteTask = useGraphiteStore((s) => s.uncompleteTask)
   const toggleStar = useGraphiteStore((s) => s.toggleStar)
@@ -145,7 +147,7 @@ function TaskCardBody({ task, index, sortable = true }: TaskCardProps) {
       cursorGlow={!isDone}
       className={`group p-4 md:p-5 ${sortable ? 'cursor-grab active:cursor-grabbing' : ''} ${
         focusLoaded
-          ? 'ring-2 ring-[color-mix(in_srgb,var(--aurora-accent)_55%,transparent)] bg-[color-mix(in_srgb,var(--aurora-accent)_8%,white)]'
+          ? 'ring-2 ring-[#6d5bd0] bg-[color-mix(in_srgb,var(--aurora-accent)_14%,white)] shadow-[0_0_0_1px_color-mix(in_srgb,#6d5bd0_35%,transparent)]'
           : ''
       } ${isStarred ? 'border-l-2 pl-[calc(1rem-2px)] md:pl-[calc(1.25rem-2px)]' : ''}`}
       style={
@@ -157,6 +159,7 @@ function TaskCardBody({ task, index, sortable = true }: TaskCardProps) {
           : undefined
       }
       onClick={() => {
+        if (Date.now() < listInteractionBlockUntil) return
         setSelected(task.id)
         setEditingTaskId(task.id)
       }}
@@ -176,6 +179,11 @@ function TaskCardBody({ task, index, sortable = true }: TaskCardProps) {
           <div className="min-w-0 flex-1">
             <div className="mb-1 flex flex-wrap items-center gap-2">
               <PriorityDot task={task} />
+              {focusLoaded && (
+                <Chip variant="muted" className="!border-[#6d5bd0]/35 !bg-[#6d5bd0]/12 !text-[#5f4fc5]">
+                  Focus
+                </Chip>
+              )}
               <span className="text-[11px] font-medium uppercase tracking-wide text-muted">
                 {dueLabel(task)}
               </span>
@@ -442,14 +450,14 @@ export function TaskList() {
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
       <SortableContext items={openTasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
         <div className="relative z-0 flex flex-col gap-3">
-          <AnimatePresence mode="wait" initial={false}>
+          <AnimatePresence initial={false}>
             <motion.div
               key={activeListId}
               className="flex flex-col gap-3"
-              initial={{ opacity: 0 }}
+              initial={{ opacity: 0.55 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.13, ease: 'easeOut' }}
+              transition={quickEase}
             >
               {openTasks.map((task, i) => (
                 <SortableTaskCard key={task.id} task={task} index={i} />

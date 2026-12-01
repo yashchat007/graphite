@@ -10,18 +10,22 @@ const SYNC_URL = '/api/sync'
 
 export type GetSyncToken = () => Promise<string | null>
 
-async function authHeaders(getToken: GetSyncToken): Promise<HeadersInit> {
-  const token = await getToken()
-  if (!token) throw new Error('Not signed in')
-  return { Authorization: `Bearer ${token}` }
-}
-
-export async function fetchSync(getToken: GetSyncToken): Promise<{
+export type SyncRequestResult = {
   localOnly: boolean
   document: SyncDocument | null
   status: number
-}> {
+  missingToken?: boolean
+}
+
+async function authHeaders(getToken: GetSyncToken): Promise<HeadersInit | null> {
+  const token = await getToken()
+  if (!token) return null
+  return { Authorization: `Bearer ${token}` }
+}
+
+export async function fetchSync(getToken: GetSyncToken): Promise<SyncRequestResult> {
   const headers = await authHeaders(getToken)
+  if (!headers) return { localOnly: false, document: null, status: 0, missingToken: true }
   const res = await fetch(SYNC_URL, { method: 'GET', headers })
   const data = (await res.json().catch(() => ({}))) as {
     localOnly?: boolean
@@ -38,13 +42,11 @@ export async function fetchSync(getToken: GetSyncToken): Promise<{
 export async function pushSync(
   getToken: GetSyncToken,
   document: SyncDocument,
-): Promise<{
-  localOnly: boolean
-  document: SyncDocument | null
-  status: number
-}> {
+): Promise<SyncRequestResult> {
+  const auth = await authHeaders(getToken)
+  if (!auth) return { localOnly: false, document: null, status: 0, missingToken: true }
   const headers = {
-    ...(await authHeaders(getToken)),
+    ...auth,
     'Content-Type': 'application/json',
   }
   const res = await fetch(SYNC_URL, {

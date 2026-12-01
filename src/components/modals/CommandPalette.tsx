@@ -1,4 +1,5 @@
 import { motion, AnimatePresence } from 'framer-motion'
+import { quickEase } from '../../lib/motion'
 import { Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { resolveActiveListForTask } from '../../lib/task-utils'
@@ -55,6 +56,7 @@ export function CommandPalette() {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
+          transition={quickEase}
         >
           <button
             type="button"
@@ -69,7 +71,7 @@ export function CommandPalette() {
             initial={{ scale: 0.98, y: -6, opacity: 0 }}
             animate={{ scale: 1, y: 0, opacity: 1 }}
             exit={{ scale: 0.98, y: -6, opacity: 0 }}
-            transition={{ duration: 0.14, ease: 'easeOut' }}
+            transition={quickEase}
           >
             <div className="flex items-center gap-2 border-b border-lavender/15 px-4 py-3">
               <Search className="h-4 w-4 text-muted" />

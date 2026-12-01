@@ -43,6 +43,8 @@ export interface GraphiteState {
   shortcutsOpen: boolean
   taskModalOpen: boolean
   editingTaskId: string | null
+  /** Block task-card clicks briefly after modal dismiss (prevents click-through). */
+  listInteractionBlockUntil: number
   focusMode: boolean
   focusTaskId: string | null
   stopwatch: StopwatchState
@@ -62,6 +64,7 @@ export interface GraphiteState {
   setShortcutsOpen: (v: boolean) => void
   setTaskModalOpen: (v: boolean) => void
   setEditingTaskId: (id: string | null) => void
+  blockListInteraction: (ms?: number) => void
   setFocusMode: (on: boolean, taskId?: string | null) => void
   setQuickAddDraft: (d: string) => void
 
@@ -138,6 +141,7 @@ export const useGraphiteStore = create<GraphiteState>()(
       shortcutsOpen: false,
       taskModalOpen: false,
       editingTaskId: null,
+      listInteractionBlockUntil: 0,
       focusMode: false,
       focusTaskId: null,
       stopwatch: { ...defaultStopwatch },
@@ -158,6 +162,8 @@ export const useGraphiteStore = create<GraphiteState>()(
       setTaskModalOpen: (v) => set({ taskModalOpen: v, editingTaskId: v ? null : get().editingTaskId }),
       setEditingTaskId: (id) =>
         set({ editingTaskId: id, taskModalOpen: id ? false : get().taskModalOpen, selectedTaskId: id }),
+      blockListInteraction: (ms = 180) =>
+        set({ listInteractionBlockUntil: Date.now() + ms }),
       setFocusMode: (on, taskId = null) => {
         const id = on ? taskId ?? get().selectedTaskId : null
         set({ focusMode: on, focusTaskId: id })
