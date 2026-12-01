@@ -40,6 +40,8 @@ export interface SyncDocument {
   lists: SyncList[]
   todayNote: string
   todayNoteUpdatedAt: string
+  /** When false or unset and note is empty, clients show the universal default copy. */
+  todayNoteCustomized?: boolean
   tombstones: Tombstone[]
 }
 

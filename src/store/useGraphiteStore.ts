@@ -16,6 +16,11 @@ import type {
   UndoAction,
 } from '../lib/types'
 import { nowIso } from '../lib/sync-document'
+import {
+  DEFAULT_TODAY_NOTE,
+  effectiveTodayNote,
+  inferTodayNoteCustomized,
+} from '../../shared/today-note'
 import { stopwatchPause, stopwatchReset, stopwatchStart } from '../lib/stopwatch'
 
 export interface GraphiteState {
@@ -30,6 +35,7 @@ export interface GraphiteState {
   selectedTaskId: string | null
   todayNote: string
   todayNoteUpdatedAt: string
+  todayNoteCustomized: boolean
   tombstones: Tombstone[]
   sidebarCollapsed: boolean
   commandPaletteOpen: boolean
@@ -120,8 +126,9 @@ export const useGraphiteStore = create<GraphiteState>()(
       filterPriority: 'all',
       expandedTaskId: null,
       selectedTaskId: null,
-      todayNote: 'Capture ideas before they slip away.',
+      todayNote: DEFAULT_TODAY_NOTE,
       todayNoteUpdatedAt: nowIso(),
+      todayNoteCustomized: false,
       tombstones: [],
       sidebarCollapsed: false,
       commandPaletteOpen: false,
@@ -139,7 +146,8 @@ export const useGraphiteStore = create<GraphiteState>()(
       setFilters: (f) => set(f),
       setExpandedTaskId: (id) => set({ expandedTaskId: id }),
       setSelectedTaskId: (id) => set({ selectedTaskId: id }),
-      setTodayNote: (note) => set({ todayNote: note, todayNoteUpdatedAt: nowIso() }),
+      setTodayNote: (note) =>
+        set({ todayNote: note, todayNoteUpdatedAt: nowIso(), todayNoteCustomized: true }),
       toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
       setCommandPaletteOpen: (v) => set({ commandPaletteOpen: v }),
       setShortcutsOpen: (v) => set({ shortcutsOpen: v }),
@@ -387,6 +395,7 @@ export const useGraphiteStore = create<GraphiteState>()(
         lists: s.lists,
         todayNote: s.todayNote,
         todayNoteUpdatedAt: s.todayNoteUpdatedAt,
+        todayNoteCustomized: s.todayNoteCustomized,
         tombstones: s.tombstones,
         sidebarCollapsed: s.sidebarCollapsed,
       }),
@@ -401,6 +410,16 @@ export const useGraphiteStore = create<GraphiteState>()(
         if (!state.seeded || tasks.length === 0) {
           useGraphiteStore.setState({ tasks: createSeedTasks(), seeded: true })
         }
+        const noteFields = {
+          todayNote: state.todayNote ?? '',
+          todayNoteUpdatedAt: state.todayNoteUpdatedAt ?? nowIso(),
+          todayNoteCustomized: state.todayNoteCustomized,
+        }
+        const customized = inferTodayNoteCustomized(noteFields)
+        useGraphiteStore.setState({
+          todayNote: effectiveTodayNote({ ...noteFields, todayNoteCustomized: customized }),
+          todayNoteCustomized: customized,
+        })
       },
     },
   ),

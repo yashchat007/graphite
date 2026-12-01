@@ -38,6 +38,7 @@ export function buildSyncDocument(state: {
   lists: (TaskList & { updatedAt?: string })[]
   todayNote: string
   todayNoteUpdatedAt?: string
+  todayNoteCustomized?: boolean
   tombstones: Tombstone[]
 }): SyncDocument {
   return {
@@ -45,6 +46,7 @@ export function buildSyncDocument(state: {
     lists: state.lists.map(listToSync),
     todayNote: state.todayNote,
     todayNoteUpdatedAt: state.todayNoteUpdatedAt ?? nowIso(),
+    todayNoteCustomized: state.todayNoteCustomized,
     tombstones: state.tombstones,
   }
 }
