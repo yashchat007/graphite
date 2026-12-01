@@ -21,11 +21,27 @@ import {
   retrySyncSoon,
   scheduleSyncPush,
 } from '../lib/sync-push-scheduler'
+import { finishGraphiteHydration } from '../lib/finish-graphite-hydration'
+import { documentFromClient } from '../../shared/sync-merge'
 import { useGraphiteStore } from '../store/useGraphiteStore'
 import { useSyncStore } from '../store/useSyncStore'
 const PULL_INTERVAL_MS = 15_000
 
 type GetTokenRef = { current: (() => Promise<string | null>) | null }
+
+function completeInitialPull(
+  result: Awaited<ReturnType<typeof fetchSync>>,
+  opts: { postPull?: boolean },
+) {
+  if (!opts.postPull) return
+  if (result.missingToken || result.status === 401 || result.status === 429 || result.status >= 500) {
+    return
+  }
+  if (!result.document && (result.localOnly || result.status === 503)) {
+    applyPullSyncDocument(documentFromClient(null))
+  }
+  finishGraphiteHydration()
+}
 
 function applySyncResponse(
   result: Awaited<ReturnType<typeof fetchSync>>,
@@ -59,6 +75,7 @@ function applySyncResponse(
     setSyncError('Sync server is not fully configured.')
     setLastSyncedAt(new Date().toISOString())
     if (opts.postPull) setSyncPushEnabled(true)
+    completeInitialPull(result, opts)
     return
   }
 
@@ -74,6 +91,7 @@ function applySyncResponse(
     setLastSyncedAt(new Date().toISOString())
     setSyncError(null)
     if (opts.postPull) setSyncPushEnabled(true)
+    completeInitialPull(result, opts)
     return
   }
 
@@ -100,6 +118,7 @@ function applySyncResponse(
   setLastSyncedAt(new Date().toISOString())
   setSyncError(null)
   if (opts.postPull) setSyncPushEnabled(true)
+  completeInitialPull(result, opts)
 }
 
 async function flushSyncPush(getTokenRef: GetTokenRef) {
@@ -163,7 +182,7 @@ export function SyncEngineRunner() {
 export function useSyncEngine() {
   const clerk = useClerk()
   const session = clerk.session
-  const hydrated = useGraphiteStore((s) => s.hydrated)
+  const persistBootstrapped = useGraphiteStore((s) => s.persistBootstrapped)
   const getTokenRef = useRef<(() => Promise<string | null>) | null>(null)
   const activeUserIdRef = useRef<string | null>(null)
 
@@ -212,7 +231,7 @@ export function useSyncEngine() {
   }, [userId])
 
   useEffect(() => {
-    if (!signedIn || !hydrated || !userId) return
+    if (!signedIn || !persistBootstrapped || !userId) return
 
     useSyncStore.getState().setSyncStatus('syncing')
     const postPull = true
@@ -264,10 +283,10 @@ export function useSyncEngine() {
       window.removeEventListener('offline', onOffline)
       clearInterval(interval)
     }
-  }, [signedIn, hydrated, userId])
+  }, [signedIn, persistBootstrapped, userId])
 
   useEffect(() => {
-    if (!signedIn || !hydrated || !userId || isSyncStoreSubscribed()) return
+    if (!signedIn || !persistBootstrapped || !userId || isSyncStoreSubscribed()) return
     const unsub = useGraphiteStore.subscribe((state, prev) => {
       const syncFieldsChanged =
         state.tasks !== prev.tasks ||
@@ -279,5 +298,5 @@ export function useSyncEngine() {
     })
     attachSyncStoreSubscription(unsub)
     return unsub
-  }, [signedIn, hydrated, userId])
+  }, [signedIn, persistBootstrapped, userId])
 }

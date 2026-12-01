@@ -1,33 +1,12 @@
 import { useClerk } from '@clerk/react'
 import { useEffect, useRef } from 'react'
 import { resetSyncableGraphiteState } from '../lib/graphite-store-reset'
-import { nowIso } from '../lib/sync-document'
 import { setActivePersistUserId } from '../lib/persist-user'
 import { previewAuth } from '../lib/sync-bootstrap'
 import { setSyncPushEnabled } from '../lib/sync-push-gate'
 import { useGraphiteStore } from '../store/useGraphiteStore'
 import { resetSyncStoreSubscription } from '../lib/sync-engine-lifecycle'
 import { cancelPendingSyncPush } from '../lib/sync-push-scheduler'
-
-function finishGraphiteHydration(setHydrated: (v: boolean) => void) {
-  const state = useGraphiteStore.getState()
-  const ts = nowIso()
-  const tasks = state.tasks ?? []
-  const lists = state.lists ?? []
-  useGraphiteStore.setState({
-    tasks: tasks.map((t) => ({
-      ...t,
-      updatedAt: t.updatedAt ?? t.createdAt ?? ts,
-    })),
-    lists: lists.map((l) => ({
-      ...l,
-      updatedAt: l.updatedAt ?? ts,
-    })),
-    todayNoteUpdatedAt: state.todayNoteUpdatedAt ?? ts,
-    tombstones: state.tombstones ?? [],
-  })
-  setHydrated(true)
-}
 
 /** Per-Clerk-user localStorage + in-memory reset before remote pull. */
 export function useUserScopedHydration() {
@@ -41,7 +20,7 @@ export function useUserScopedHydration() {
 
     if (!clerk.loaded) return
 
-    const { setHydrated } = useGraphiteStore.getState()
+    const { setHydrated, setPersistBootstrapped } = useGraphiteStore.getState()
 
     if (!userId) {
       if (lastUserId.current !== null) {
@@ -52,6 +31,7 @@ export function useUserScopedHydration() {
         setActivePersistUserId(null)
         lastUserId.current = null
       }
+      setPersistBootstrapped(false)
       return
     }
 
@@ -62,6 +42,7 @@ export function useUserScopedHydration() {
 
     void (async () => {
       setHydrated(false)
+      setPersistBootstrapped(false)
       cancelPendingSyncPush()
       resetSyncStoreSubscription()
       setSyncPushEnabled(false)
@@ -71,7 +52,7 @@ export function useUserScopedHydration() {
       await useGraphiteStore.persist.rehydrate()
       if (gen !== bootstrapGen.current) return
 
-      finishGraphiteHydration(setHydrated)
+      setPersistBootstrapped(true)
     })()
   }, [userId, clerk.loaded])
 }
