@@ -17,16 +17,11 @@ import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
 import { nowIso } from './lib/sync-document'
 import { createSeedTasks } from './lib/seed'
 import { ClerkAuthGate } from './components/auth/ClerkAuthGate'
+import { GraphiteErrorBoundary } from './components/feedback/GraphiteErrorBoundary'
 import { useFocusStopwatchClock } from './hooks/useFocusStopwatchClock'
-import { useSyncEngine } from './hooks/useSyncEngine'
 import { useGraphiteStore } from './store/useGraphiteStore'
 
 const previewAuth = import.meta.env.VITE_GRAPHITE_PREVIEW_AUTH === '1'
-
-function SyncEngineRunner() {
-  useSyncEngine()
-  return null
-}
 
 export default function App() {
   const hydrated = useGraphiteStore((s) => s.hydrated)
@@ -38,12 +33,14 @@ export default function App() {
     const finish = () => {
       const state = useGraphiteStore.getState()
       const ts = nowIso()
+      const tasks = state.tasks ?? []
+      const lists = state.lists ?? []
       useGraphiteStore.setState({
-        tasks: state.tasks.map((t) => ({
+        tasks: tasks.map((t) => ({
           ...t,
           updatedAt: t.updatedAt ?? t.createdAt ?? ts,
         })),
-        lists: state.lists.map((l) => ({
+        lists: lists.map((l) => ({
           ...l,
           updatedAt: l.updatedAt ?? ts,
         })),
@@ -51,7 +48,7 @@ export default function App() {
         tombstones: state.tombstones ?? [],
       })
       const next = useGraphiteStore.getState()
-      if (!next.seeded || next.tasks.length === 0) {
+      if (!next.seeded || (next.tasks?.length ?? 0) === 0) {
         useGraphiteStore.setState({ tasks: createSeedTasks(), seeded: true })
       }
       setHydrated(true)
@@ -103,9 +100,12 @@ export default function App() {
   )
 
   return (
-    <>
-      {!previewAuth && <SyncEngineRunner />}
-      {previewAuth ? dashboard : <ClerkAuthGate>{dashboard}</ClerkAuthGate>}
-    </>
+    <GraphiteErrorBoundary>
+      {previewAuth ? (
+        <GraphiteErrorBoundary compact>{dashboard}</GraphiteErrorBoundary>
+      ) : (
+        <ClerkAuthGate>{dashboard}</ClerkAuthGate>
+      )}
+    </GraphiteErrorBoundary>
   )
 }

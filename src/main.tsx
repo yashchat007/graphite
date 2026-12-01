@@ -3,6 +3,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.tsx'
 import { ClerkConfigError } from './components/auth/ClerkConfigError.tsx'
+import { clerkAuthUrls } from './lib/auth-urls'
 import { clerkPublishableKey, clerkProxyUrl } from './lib/constants'
 import './styles/index.css'
 
@@ -28,6 +29,8 @@ if (previewAuth) {
         publishableKey={clerkPublishableKey}
         proxyUrl={clerkProxyUrl()}
         afterSignOutUrl="/"
+        signInUrl={clerkAuthUrls().signInUrl}
+        signUpUrl={clerkAuthUrls().signUpUrl}
       >
         <App />
       </ClerkProvider>

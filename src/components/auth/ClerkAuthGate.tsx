@@ -1,15 +1,23 @@
-import { ClerkLoaded, ClerkLoading, Show, SignIn, SignUp } from '@clerk/react'
+import {
+  SignIn,
+  SignUp,
+  TaskChooseOrganization,
+  TaskResetPassword,
+  TaskSetupMFA,
+  useClerk,
+} from '@clerk/react'
+import type { SessionTask } from '@clerk/shared/types'
 import { motion } from 'framer-motion'
 import { Triangle } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
+import { authHashBase, clerkAuthUrls } from '../../lib/auth-urls'
+import { resolveClerkGatePhase } from '../../lib/clerk-auth-state'
 import { clerkAppearance } from '../../lib/clerk-appearance'
+import { GraphiteErrorBoundary } from '../feedback/GraphiteErrorBoundary'
 import { Background } from '../layout/Background'
+import { Button } from '../ui/Button'
 import { GlassCard } from '../ui/GlassCard'
-
-function authHashBase(): string {
-  if (typeof window === 'undefined') return '/'
-  return `${window.location.origin}${window.location.pathname}`
-}
+import { SyncEngineRunner } from '../../hooks/useSyncEngine'
 
 function useAuthHashRoute(): 'sign-in' | 'sign-up' {
   const [route, setRoute] = useState<'sign-in' | 'sign-up'>(() =>
@@ -30,11 +38,53 @@ function useAuthHashRoute(): 'sign-in' | 'sign-up' {
   return route
 }
 
+function AuthStatusPanel({
+  title,
+  message,
+  onRetry,
+}: {
+  title: string
+  message: string
+  onRetry?: () => void
+}) {
+  return (
+    <>
+      <Background />
+      <div className="flex min-h-screen items-center justify-center bg-bg p-6">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.98, y: 8 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          className="w-full max-w-md"
+        >
+          <GlassCard className="p-8">
+            <div className="mb-4 flex items-center gap-3">
+              <div
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-lavender/20 bg-white/70"
+                aria-hidden
+              >
+                <Triangle className="h-4 w-4 text-lavender-light" strokeWidth={1.5} />
+              </div>
+              <div>
+                <h1 className="text-xl font-semibold text-heading">Graphite</h1>
+                <p className="text-sm text-muted">{title}</p>
+              </div>
+            </div>
+            <p className="mb-4 text-sm text-body">{message}</p>
+            {onRetry ? (
+              <Button type="button" variant="primary" onClick={onRetry}>
+                Retry
+              </Button>
+            ) : null}
+          </GlassCard>
+        </motion.div>
+      </div>
+    </>
+  )
+}
+
 function SignInShell() {
   const route = useAuthHashRoute()
-  const base = authHashBase()
-  const signInUrl = `${base}#/sign-in`
-  const signUpUrl = `${base}#/sign-up`
+  const { signInUrl, signUpUrl, forceRedirectUrl } = clerkAuthUrls()
 
   return (
     <>
@@ -66,16 +116,16 @@ function SignInShell() {
               appearance={clerkAppearance}
               routing="hash"
               signInUrl={signInUrl}
-              forceRedirectUrl={base}
-              signInForceRedirectUrl={base}
+              forceRedirectUrl={forceRedirectUrl}
+              signInForceRedirectUrl={forceRedirectUrl}
             />
           ) : (
             <SignIn
               appearance={clerkAppearance}
               routing="hash"
               signUpUrl={signUpUrl}
-              forceRedirectUrl={base}
-              signUpForceRedirectUrl={base}
+              forceRedirectUrl={forceRedirectUrl}
+              signUpForceRedirectUrl={forceRedirectUrl}
             />
           )}
         </motion.div>
@@ -84,20 +134,103 @@ function SignInShell() {
   )
 }
 
-export function ClerkAuthGate({ children }: { children: ReactNode }) {
+function SessionTaskShell({ taskKey }: { taskKey?: SessionTask['key'] }) {
+  const base = authHashBase()
+
+  const task = (() => {
+    switch (taskKey) {
+      case 'reset-password':
+        return <TaskResetPassword appearance={clerkAppearance} redirectUrlComplete={base} />
+      case 'choose-organization':
+        return <TaskChooseOrganization appearance={clerkAppearance} redirectUrlComplete={base} />
+      case 'setup-mfa':
+        return <TaskSetupMFA appearance={clerkAppearance} redirectUrlComplete={base} />
+      default:
+        return null
+    }
+  })()
+
   return (
     <>
-      <ClerkLoading>
-        <div className="flex min-h-screen items-center justify-center bg-bg text-sm text-muted">
-          Loading Graphite…
-        </div>
-      </ClerkLoading>
-      <ClerkLoaded>
-        <Show when="signed-out">
-          <SignInShell />
-        </Show>
-        <Show when="signed-in">{children}</Show>
-      </ClerkLoaded>
+      <Background />
+      <div className="flex min-h-screen items-center justify-center p-6">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.98, y: 8 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          className="w-full max-w-md"
+        >
+          <GlassCard className="mb-4 p-6">
+            <div className="flex items-center gap-3">
+              <div
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-lavender/20 bg-white/70"
+                aria-hidden
+              >
+                <Triangle className="h-4 w-4 text-lavender-light" strokeWidth={1.5} />
+              </div>
+              <div>
+                <h1 className="text-xl font-semibold text-heading">Graphite</h1>
+                <p className="text-sm text-muted">Finish signing in</p>
+              </div>
+            </div>
+            {!task ? (
+              <p className="mt-3 text-sm text-body">
+                Complete the step below to open your dashboard.
+              </p>
+            ) : null}
+          </GlassCard>
+          {task ?? (
+            <p className="text-center text-sm text-muted">
+              Loading sign-in tasks…
+            </p>
+          )}
+        </motion.div>
+      </div>
     </>
+  )
+}
+
+export function ClerkAuthGate({ children }: { children: ReactNode }) {
+  const clerk = useClerk()
+  const session = clerk.session
+  const phase = resolveClerkGatePhase({
+    status: clerk.status,
+    loaded: clerk.loaded,
+    hasUser: Boolean(clerk.user),
+    hasSession: Boolean(session),
+    sessionStatus: session?.status,
+    currentTaskKey: session?.currentTask?.key,
+  })
+
+  if (phase === 'loading') {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-bg text-sm text-muted">
+        Loading Graphite…
+      </div>
+    )
+  }
+
+  if (phase === 'error') {
+    return (
+      <AuthStatusPanel
+        title="Couldn't load sign-in"
+        message="Clerk could not finish loading on this page. Check your connection and try again."
+        onRetry={() => window.location.reload()}
+      />
+    )
+  }
+
+  if (phase === 'session-task') {
+    return <SessionTaskShell taskKey={session?.currentTask?.key} />
+  }
+
+  if (phase === 'sign-in') {
+    return <SignInShell />
+  }
+
+  return (
+    <GraphiteErrorBoundary compact>
+      <SyncEngineRunner />
+      {children}
+    </GraphiteErrorBoundary>
   )
 }
