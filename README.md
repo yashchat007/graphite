@@ -19,6 +19,7 @@ React, Vite, TypeScript, Tailwind CSS, Framer Motion, Zustand, Clerk, Vercel ser
 Copy `.env.example` to `.env.local` and set:
 
 - `VITE_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` from the Clerk dashboard (enable Google as a sign-in method)
+- Clerk **Frontend API proxy** at `/_clerk` (see `vercel.json` rewrites and `api/clerk-proxy`). Set `CLERK_PUBLISHABLE_KEY` on Vercel if needed for the proxy function (same value as the Vite publishable key). In Clerk, production domain proxy URL must be `https://<your-host>/_clerk`.
 - Redis REST URL and token (`KV_*` on Vercel or `UPSTASH_*` from Upstash)
 
 Without Redis configured, the app runs locally only (no remote sync). Without Clerk keys, the client shows a configuration error.

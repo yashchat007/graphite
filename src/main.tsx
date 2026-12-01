@@ -3,7 +3,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.tsx'
 import { ClerkConfigError } from './components/auth/ClerkConfigError.tsx'
-import { clerkPublishableKey } from './lib/constants'
+import { clerkPublishableKey, clerkProxyUrl } from './lib/constants'
 import './styles/index.css'
 
 const root = document.getElementById('root')!
@@ -24,7 +24,11 @@ if (previewAuth) {
 } else {
   createRoot(root).render(
     <StrictMode>
-      <ClerkProvider publishableKey={clerkPublishableKey} afterSignOutUrl="/">
+      <ClerkProvider
+        publishableKey={clerkPublishableKey}
+        proxyUrl={clerkProxyUrl()}
+        afterSignOutUrl="/"
+      >
         <App />
       </ClerkProvider>
     </StrictMode>,

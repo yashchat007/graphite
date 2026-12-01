@@ -4,7 +4,11 @@
   "buildCommand": "npm run build",
   "installCommand": "npm install",
   "outputDirectory": "dist",
-  "rewrites": [{ "source": "/((?!api/).*)", "destination": "/index.html" }],
+  "rewrites": [
+    { "source": "/_clerk", "destination": "/api/clerk-proxy" },
+    { "source": "/_clerk/:path*", "destination": "/api/clerk-proxy/:path*" },
+    { "source": "/((?!api/)(?!_clerk).*)", "destination": "/index.html" }
+  ],
   "functions": {
     "api/**/*.ts": {
       "memory": 1024,
