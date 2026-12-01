@@ -19,6 +19,8 @@ import { Background } from '../layout/Background'
 import { Button } from '../ui/Button'
 import { GlassCard } from '../ui/GlassCard'
 import { SyncEngineRunner } from '../../hooks/useSyncEngine'
+import { UserScopedHydrationRunner } from '../../hooks/useUserScopedHydration'
+import { DashboardHydrationGate } from './DashboardHydrationGate'
 
 function useAuthHashRoute(): 'sign-in' | 'sign-up' {
   const [route, setRoute] = useState<'sign-in' | 'sign-up'>(() =>
@@ -205,32 +207,53 @@ export function ClerkAuthGate({ children }: { children: ReactNode }) {
     currentTaskKey: session?.currentTask?.key,
   })
 
+  const hydrationRunner = <UserScopedHydrationRunner />
+
   if (phase === 'loading') {
-    return <AppLoadingSkeleton />
+    return (
+      <>
+        {hydrationRunner}
+        <AppLoadingSkeleton />
+      </>
+    )
   }
 
   if (phase === 'error') {
     return (
-      <AuthStatusPanel
-        title="Couldn't load sign-in"
-        message="Clerk could not finish loading on this page. Check your connection and try again."
-        onRetry={() => window.location.reload()}
-      />
+      <>
+        {hydrationRunner}
+        <AuthStatusPanel
+          title="Couldn't load sign-in"
+          message="Clerk could not finish loading on this page. Check your connection and try again."
+          onRetry={() => window.location.reload()}
+        />
+      </>
     )
   }
 
   if (phase === 'session-task') {
-    return <SessionTaskShell taskKey={session?.currentTask?.key} />
+    return (
+      <>
+        {hydrationRunner}
+        <SessionTaskShell taskKey={session?.currentTask?.key} />
+      </>
+    )
   }
 
   if (phase === 'sign-in') {
-    return <SignInShell />
+    return (
+      <>
+        {hydrationRunner}
+        <SignInShell />
+      </>
+    )
   }
 
   return (
     <GraphiteErrorBoundary compact>
+      {hydrationRunner}
       <SyncEngineRunner />
-      {children}
+      <DashboardHydrationGate>{children}</DashboardHydrationGate>
     </GraphiteErrorBoundary>
   )
 }

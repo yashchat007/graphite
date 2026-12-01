@@ -29,6 +29,8 @@ export default function App() {
   useFocusStopwatchClock()
 
   useEffect(() => {
+    if (!previewAuth) return
+
     const finish = () => {
       const state = useGraphiteStore.getState()
       const ts = nowIso()
@@ -47,7 +49,7 @@ export default function App() {
         tombstones: state.tombstones ?? [],
       })
       const next = useGraphiteStore.getState()
-      if (previewAuth && (!next.seeded || (next.tasks?.length ?? 0) === 0)) {
+      if (!next.seeded || (next.tasks?.length ?? 0) === 0) {
         useGraphiteStore.setState({ tasks: createDemoSeedTasks(), seeded: true })
       }
       setHydrated(true)
@@ -57,7 +59,7 @@ export default function App() {
     return unsub
   }, [setHydrated])
 
-  if (!hydrated) {
+  if (previewAuth && !hydrated) {
     return <AppLoadingSkeleton />
   }
 

@@ -1,8 +1,12 @@
 import { mergeDocuments } from '../../shared/sync-merge'
 import type { SyncDocument } from '../../shared/sync-types'
-import { effectiveTodayNote, inferTodayNoteCustomized } from '../../shared/today-note'
+import {
+  DEFAULT_TODAY_NOTE,
+  effectiveTodayNote,
+  inferTodayNoteCustomized,
+} from '../../shared/today-note'
 import { tasksAreDemoSeedsOnly } from './demo-seed'
-import { buildSyncDocument } from './sync-document'
+import { buildSyncDocument, nowIso } from './sync-document'
 import { useGraphiteStore } from '../store/useGraphiteStore'
 import { syncToList, syncToTask } from './sync-document'
 
@@ -66,18 +70,39 @@ export async function pushSync(
   }
 }
 
-export function applySyncDocument(doc: SyncDocument) {
+function emptyClientDocument(): SyncDocument {
+  return buildSyncDocument({
+    tasks: [],
+    lists: [],
+    todayNote: DEFAULT_TODAY_NOTE,
+    todayNoteUpdatedAt: nowIso(),
+    todayNoteCustomized: false,
+    tombstones: [],
+  })
+}
+
+/** Apply remote after account switch or first GET — never merges prior user's in-memory doc. */
+export function applyPullSyncDocument(doc: SyncDocument) {
+  applySyncDocument(doc, { localBase: emptyClientDocument() })
+}
+
+export function applySyncDocument(
+  doc: SyncDocument,
+  opts?: { localBase?: SyncDocument },
+) {
   const state = useGraphiteStore.getState()
   const stripDemoSeeds =
     doc.tasks.length > 0 && tasksAreDemoSeedsOnly(state.tasks)
-  const local = buildSyncDocument({
-    tasks: stripDemoSeeds ? [] : state.tasks,
-    lists: state.lists,
-    todayNote: state.todayNote,
-    todayNoteUpdatedAt: state.todayNoteUpdatedAt,
-    todayNoteCustomized: state.todayNoteCustomized,
-    tombstones: state.tombstones,
-  })
+  const local =
+    opts?.localBase ??
+    buildSyncDocument({
+      tasks: stripDemoSeeds ? [] : state.tasks,
+      lists: state.lists,
+      todayNote: state.todayNote,
+      todayNoteUpdatedAt: state.todayNoteUpdatedAt,
+      todayNoteCustomized: state.todayNoteCustomized,
+      tombstones: state.tombstones,
+    })
   const merged = mergeDocuments(local, doc)
   const noteFields = {
     todayNote: merged.todayNote,
