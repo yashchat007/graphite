@@ -1,5 +1,6 @@
-import { useAuth } from '@clerk/react'
+import { useClerk } from '@clerk/react'
 import { useEffect, useRef } from 'react'
+import { isClerkClientSignedIn } from '../lib/clerk-auth-state'
 import { applySyncDocument, fetchSync, getLocalSyncDocument, pushSync } from '../lib/sync-client'
 import { useGraphiteStore } from '../store/useGraphiteStore'
 import { useSyncStore } from '../store/useSyncStore'
@@ -115,26 +116,52 @@ async function pullRemoteState(getToken: () => Promise<string | null>) {
   }
 }
 
+export function SyncEngineRunner() {
+  useSyncEngine()
+  return null
+}
+
 export function useSyncEngine() {
-  const { isSignedIn, isLoaded, getToken } = useAuth()
+  const clerk = useClerk()
+  const session = clerk.session
   const hydrated = useGraphiteStore((s) => s.hydrated)
-  const getTokenRef = useRef(getToken)
+  const getTokenRef = useRef<(() => Promise<string | null>) | null>(null)
   const subscribed = useRef(false)
 
-  useEffect(() => {
-    getTokenRef.current = getToken
-  }, [getToken])
+  const signedIn =
+    !previewAuth &&
+    clerk.loaded &&
+    clerk.status !== 'error' &&
+    isClerkClientSignedIn({
+      hasUser: Boolean(clerk.user),
+      hasSession: Boolean(session),
+      sessionStatus: session?.status,
+      currentTaskKey: session?.currentTask?.key,
+    })
 
   useEffect(() => {
-    if (previewAuth || !isLoaded || !isSignedIn || !hydrated) return
+    getTokenRef.current = async () => {
+      if (!session) return null
+      try {
+        return await session.getToken()
+      } catch {
+        return null
+      }
+    }
+  }, [session])
 
-    void pullRemoteState(() => getTokenRef.current())
+  useEffect(() => {
+    if (!signedIn || !hydrated) return
+
+    void pullRemoteState(() => getTokenRef.current?.() ?? Promise.resolve(null))
 
     const onVis = () => {
-      if (document.visibilityState === 'visible') void pullRemoteState(() => getTokenRef.current())
+      if (document.visibilityState === 'visible') {
+        void pullRemoteState(() => getTokenRef.current?.() ?? Promise.resolve(null))
+      }
     }
     const onOnline = () => {
-      void pullRemoteState(() => getTokenRef.current())
+      void pullRemoteState(() => getTokenRef.current?.() ?? Promise.resolve(null))
       scheduleSyncPush(getTokenRef)
     }
     const onOffline = () => useSyncStore.getState().setSyncStatus('offline')
@@ -144,7 +171,7 @@ export function useSyncEngine() {
     window.addEventListener('offline', onOffline)
 
     const interval = window.setInterval(
-      () => void pullRemoteState(() => getTokenRef.current()),
+      () => void pullRemoteState(() => getTokenRef.current?.() ?? Promise.resolve(null)),
       PULL_INTERVAL_MS,
     )
 
@@ -154,10 +181,10 @@ export function useSyncEngine() {
       window.removeEventListener('offline', onOffline)
       clearInterval(interval)
     }
-  }, [isLoaded, isSignedIn, hydrated])
+  }, [signedIn, hydrated])
 
   useEffect(() => {
-    if (previewAuth || !isLoaded || !isSignedIn || !hydrated || subscribed.current) return
+    if (!signedIn || !hydrated || subscribed.current) return
     subscribed.current = true
     return useGraphiteStore.subscribe((state, prev) => {
       const syncFieldsChanged =
@@ -167,5 +194,5 @@ export function useSyncEngine() {
         state.tombstones !== prev.tombstones
       if (syncFieldsChanged) scheduleSyncPush(getTokenRef)
     })
-  }, [isLoaded, isSignedIn, hydrated])
+  }, [signedIn, hydrated])
 }

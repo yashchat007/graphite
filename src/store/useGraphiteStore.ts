@@ -392,12 +392,13 @@ export const useGraphiteStore = create<GraphiteState>()(
       }),
       onRehydrateStorage: () => (state) => {
         if (!state) return
-        if (state.tasks?.length) {
+        const tasks = state.tasks ?? []
+        if (tasks.length) {
           useGraphiteStore.setState({
-            tasks: state.tasks.map((t) => normalizeTask(t as Task & { tags?: unknown; subtasks?: unknown })),
+            tasks: tasks.map((t) => normalizeTask(t as Task & { tags?: unknown; subtasks?: unknown })),
           })
         }
-        if (!state.seeded || state.tasks.length === 0) {
+        if (!state.seeded || tasks.length === 0) {
           useGraphiteStore.setState({ tasks: createSeedTasks(), seeded: true })
         }
       },
