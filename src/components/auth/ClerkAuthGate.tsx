@@ -1,12 +1,41 @@
-import { ClerkLoaded, ClerkLoading, Show, SignIn } from '@clerk/react'
+import { ClerkLoaded, ClerkLoading, Show, SignIn, SignUp } from '@clerk/react'
 import { motion } from 'framer-motion'
 import { Triangle } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { clerkAppearance } from '../../lib/clerk-appearance'
 import { Background } from '../layout/Background'
 import { GlassCard } from '../ui/GlassCard'
 
+function authHashBase(): string {
+  if (typeof window === 'undefined') return '/'
+  return `${window.location.origin}${window.location.pathname}`
+}
+
+function useAuthHashRoute(): 'sign-in' | 'sign-up' {
+  const [route, setRoute] = useState<'sign-in' | 'sign-up'>(() =>
+    typeof window !== 'undefined' && window.location.hash.includes('sign-up')
+      ? 'sign-up'
+      : 'sign-in',
+  )
+
+  useEffect(() => {
+    const sync = () => {
+      setRoute(window.location.hash.includes('sign-up') ? 'sign-up' : 'sign-in')
+    }
+    sync()
+    window.addEventListener('hashchange', sync)
+    return () => window.removeEventListener('hashchange', sync)
+  }, [])
+
+  return route
+}
+
 function SignInShell() {
+  const route = useAuthHashRoute()
+  const base = authHashBase()
+  const signInUrl = `${base}#/sign-in`
+  const signUpUrl = `${base}#/sign-up`
+
   return (
     <>
       <Background />
@@ -26,16 +55,29 @@ function SignInShell() {
               </div>
               <div>
                 <h1 className="text-xl font-semibold text-heading">Graphite</h1>
-                <p className="text-sm text-muted">Sign in to sync your tasks</p>
+                <p className="text-sm text-muted">
+                  {route === 'sign-up' ? 'Create an account to sync tasks' : 'Sign in to sync your tasks'}
+                </p>
               </div>
             </div>
           </GlassCard>
-          <SignIn
-            appearance={clerkAppearance}
-            routing="hash"
-            forceRedirectUrl={typeof window !== 'undefined' ? window.location.href : '/'}
-            signUpForceRedirectUrl={typeof window !== 'undefined' ? window.location.href : '/'}
-          />
+          {route === 'sign-up' ? (
+            <SignUp
+              appearance={clerkAppearance}
+              routing="hash"
+              signInUrl={signInUrl}
+              forceRedirectUrl={base}
+              signInForceRedirectUrl={base}
+            />
+          ) : (
+            <SignIn
+              appearance={clerkAppearance}
+              routing="hash"
+              signUpUrl={signUpUrl}
+              forceRedirectUrl={base}
+              signUpForceRedirectUrl={base}
+            />
+          )}
         </motion.div>
       </div>
     </>

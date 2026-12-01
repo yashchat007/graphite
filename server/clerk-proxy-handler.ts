@@ -5,6 +5,8 @@ import type { VercelRequest, VercelResponse } from '@vercel/node'
 export const CLERK_PROXY_PATHS = ['/__clerk', '/_clerk'] as const
 export const CLERK_DEFAULT_PROXY_PATH = '/__clerk'
 
+const INTERNAL_QUERY_KEYS = new Set(['path', 'clerkPath', 'clerkMount'])
+
 const FORWARD_HEADERS = new Set([
   'accept',
   'accept-language',
@@ -55,6 +57,17 @@ function proxyPathFromMount(mount: unknown): string {
   return CLERK_DEFAULT_PROXY_PATH
 }
 
+export function filterClerkQuerySearch(search: string): string {
+  if (!search || search === '?') return ''
+  const raw = search.startsWith('?') ? search.slice(1) : search
+  const params = new URLSearchParams(raw)
+  for (const key of [...params.keys()]) {
+    if (INTERNAL_QUERY_KEYS.has(key)) params.delete(key)
+  }
+  const filtered = params.toString()
+  return filtered ? `?${filtered}` : ''
+}
+
 function buildProxyUrl(
   req: IncomingMessage,
   proxyPath: string,
@@ -80,54 +93,47 @@ function pickHeader(req: IncomingMessage, ...names: string[]): string | undefine
   return undefined
 }
 
-function pathFromOriginalUrl(originalUrl: string | undefined): {
-  suffix: string
-  search: string
-  proxyPath: string
-} {
-  if (!originalUrl) {
-    return { suffix: '', search: '', proxyPath: CLERK_DEFAULT_PROXY_PATH }
-  }
-  try {
-    const parsed = originalUrl.startsWith('http')
-      ? new URL(originalUrl)
-      : new URL(originalUrl, 'https://placeholder.local')
-    for (const proxyPath of CLERK_PROXY_PATHS) {
-      if (parsed.pathname === proxyPath || parsed.pathname.startsWith(`${proxyPath}/`)) {
-        const suffix =
-          parsed.pathname === proxyPath
-            ? ''
-            : parsed.pathname.slice(`${proxyPath}/`.length)
-        return { suffix, search: parsed.search, proxyPath }
-      }
-    }
-  } catch {
-    /* fall through */
-  }
-  return { suffix: '', search: '', proxyPath: CLERK_DEFAULT_PROXY_PATH }
-}
-
-function pathFromRequestUrl(url: string | undefined): {
+function clerkPathFromUrl(url: string): {
   suffix: string
   search: string
   proxyPath: string
 } | null {
-  if (!url) return null
   try {
-    const parsed = new URL(url, 'https://placeholder.local')
+    const parsed = url.startsWith('http')
+      ? new URL(url)
+      : new URL(url, 'https://placeholder.local')
     for (const proxyPath of CLERK_PROXY_PATHS) {
       if (parsed.pathname === proxyPath || parsed.pathname.startsWith(`${proxyPath}/`)) {
         const suffix =
           parsed.pathname === proxyPath
             ? ''
             : parsed.pathname.slice(`${proxyPath}/`.length)
-        return { suffix, search: parsed.search, proxyPath }
+        return {
+          suffix,
+          search: filterClerkQuerySearch(parsed.search),
+          proxyPath,
+        }
       }
     }
   } catch {
     return null
   }
   return null
+}
+
+function searchFromQueryObject(query: VercelRequest['query']): string {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(query)) {
+    if (INTERNAL_QUERY_KEYS.has(key)) continue
+    if (value === undefined) continue
+    if (Array.isArray(value)) {
+      for (const item of value) params.append(key, item)
+    } else {
+      params.append(key, String(value))
+    }
+  }
+  const built = params.toString()
+  return built ? `?${built}` : ''
 }
 
 function resolvePathSearchAndProxy(req: VercelRequest): {
@@ -144,35 +150,58 @@ function resolvePathSearchAndProxy(req: VercelRequest): {
       ? pathParam
       : ''
 
-  const searchParams = new URLSearchParams()
-  for (const [key, value] of Object.entries(req.query)) {
-    if (key === 'path' || key === 'clerkPath' || key === 'clerkMount') continue
-    if (value === undefined) continue
-    if (Array.isArray(value)) {
-      for (const item of value) searchParams.append(key, item)
-    } else {
-      searchParams.append(key, String(value))
-    }
-  }
-  let search = searchParams.toString() ? `?${searchParams.toString()}` : ''
+  let search = searchFromQueryObject(req.query)
 
-  const fromOriginal = pathFromOriginalUrl(
-    pickHeader(req, 'x-vercel-original-url', 'x-original-url', 'x-matched-path'),
-  )
-  if (fromOriginal.suffix || fromOriginal.search) {
+  const originalUrl = pickHeader(req, 'x-vercel-original-url', 'x-original-url', 'x-matched-path')
+  const fromOriginal = originalUrl ? clerkPathFromUrl(originalUrl) : null
+  if (fromOriginal) {
     pathSuffix = pathSuffix || fromOriginal.suffix
     proxyPath = fromOriginal.proxyPath
     if (!search && fromOriginal.search) search = fromOriginal.search
   }
 
-  const fromUrl = pathFromRequestUrl(req.url)
-  if (fromUrl) {
-    pathSuffix = pathSuffix || fromUrl.suffix
-    proxyPath = fromUrl.proxyPath
-    if (!search && fromUrl.search) search = fromUrl.search
+  if (!pathSuffix && req.url) {
+    const fromApiUrl = clerkPathFromUrl(req.url)
+    if (fromApiUrl) {
+      pathSuffix = fromApiUrl.suffix
+      proxyPath = fromApiUrl.proxyPath
+      if (!search && fromApiUrl.search) search = fromApiUrl.search
+    }
   }
 
   return { pathSuffix, search, proxyPath }
+}
+
+function requestContentType(req: IncomingMessage): string {
+  const raw = req.headers['content-type']
+  const value = Array.isArray(raw) ? raw[0] : raw
+  return value?.split(';')[0]?.trim().toLowerCase() ?? ''
+}
+
+export function encodeParsedBody(body: unknown, contentType: string): Uint8Array | undefined {
+  if (body === undefined || body === null) return undefined
+  if (Buffer.isBuffer(body)) return new Uint8Array(body)
+  if (typeof body === 'string') return new Uint8Array(Buffer.from(body, 'utf8'))
+
+  const ct = contentType.toLowerCase()
+  if (typeof body === 'object' && !Array.isArray(body)) {
+    const record = body as Record<string, unknown>
+    if (ct.includes('application/x-www-form-urlencoded')) {
+      const params = new URLSearchParams()
+      for (const [key, value] of Object.entries(record)) {
+        if (value === undefined || value === null) continue
+        if (typeof value === 'string') params.append(key, value)
+        else if (typeof value === 'number' || typeof value === 'boolean') params.append(key, String(value))
+        else params.append(key, String(value))
+      }
+      return new Uint8Array(Buffer.from(params.toString(), 'utf8'))
+    }
+    if (ct.includes('application/json')) {
+      return new Uint8Array(Buffer.from(JSON.stringify(body), 'utf8'))
+    }
+  }
+
+  return undefined
 }
 
 async function readRequestBody(
@@ -180,19 +209,22 @@ async function readRequestBody(
 ): Promise<Uint8Array | undefined> {
   if (req.method === 'GET' || req.method === 'HEAD') return undefined
 
-  const vercelReq = req as VercelRequest
-  if (vercelReq.body !== undefined && vercelReq.body !== null) {
-    if (Buffer.isBuffer(vercelReq.body)) return new Uint8Array(vercelReq.body)
-    if (typeof vercelReq.body === 'string') return new Uint8Array(Buffer.from(vercelReq.body))
-    return new Uint8Array(Buffer.from(JSON.stringify(vercelReq.body)))
+  const chunks: Buffer[] = []
+  try {
+    for await (const chunk of req) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+    }
+  } catch {
+    /* Vercel may mark the stream consumed when body is parsed */
+  }
+  if (chunks.length > 0) {
+    return new Uint8Array(Buffer.concat(chunks))
   }
 
-  const chunks: Buffer[] = []
-  for await (const chunk of req) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
-  }
-  if (chunks.length === 0) return undefined
-  return new Uint8Array(Buffer.concat(chunks))
+  const vercelReq = req as VercelRequest
+  if (vercelReq.body === undefined || vercelReq.body === null) return undefined
+
+  return encodeParsedBody(vercelReq.body, requestContentType(req))
 }
 
 function buildForwardedHeaders(req: IncomingMessage): Headers {
