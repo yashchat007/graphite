@@ -1,38 +1,47 @@
 import type { StateStorage } from 'zustand/middleware'
-import { normalizeTask } from './normalize-task'
-import type { Task } from './types'
+import { STORAGE_KEY } from './constants'
+import { getActivePersistUserId, userPersistStorageKey } from './persist-user'
+import { previewAuth } from './sync-bootstrap'
 
-const LEGACY_V1_KEY = 'graphite-store-v1'
+const LEGACY_STORAGE_KEY = 'graphite-store-v1'
 
-function normalizePersistedTasks(tasks: unknown[]): Task[] {
-  return tasks.map((t) => normalizeTask(t as Task & { tags?: unknown; subtasks?: unknown }))
-}
-
-/** Prefer v2; migrate v1 tasks (strip tags/subtasks) when v2 is absent. */
+/**
+ * Production: per-Clerk-user keys only (`graphite-store-v2:<userId>`).
+ * Preview mode: legacy unkeyed key (no Clerk).
+ */
 export const graphitePersistStorage: StateStorage = {
-  getItem: (name) => {
-    const v2 = localStorage.getItem(name)
-    if (v2) return v2
-
-    const v1 = localStorage.getItem(LEGACY_V1_KEY)
-    if (!v1) return null
-
-    try {
-      const parsed = JSON.parse(v1) as { state?: { tasks?: unknown[] }; version?: number }
-      if (parsed.state?.tasks?.length) {
-        parsed.state.tasks = normalizePersistedTasks(parsed.state.tasks)
+  getItem: () => {
+    if (previewAuth) {
+      const v2 = localStorage.getItem(STORAGE_KEY)
+      if (v2) return v2
+      const v1 = localStorage.getItem(LEGACY_STORAGE_KEY)
+      if (v1) {
+        localStorage.setItem(STORAGE_KEY, v1)
+        localStorage.removeItem(LEGACY_STORAGE_KEY)
+        return v1
       }
-      const migrated = JSON.stringify(parsed)
-      localStorage.setItem(name, migrated)
-      return migrated
-    } catch {
       return null
     }
+    const userId = getActivePersistUserId()
+    if (!userId) return null
+    return localStorage.getItem(userPersistStorageKey(userId))
   },
-  setItem: (name, value) => {
-    localStorage.setItem(name, value)
+  setItem: (_name, value) => {
+    if (previewAuth) {
+      localStorage.setItem(STORAGE_KEY, value)
+      return
+    }
+    const userId = getActivePersistUserId()
+    if (!userId) return
+    localStorage.setItem(userPersistStorageKey(userId), value)
   },
-  removeItem: (name) => {
-    localStorage.removeItem(name)
+  removeItem: () => {
+    if (previewAuth) {
+      localStorage.removeItem(STORAGE_KEY)
+      return
+    }
+    const userId = getActivePersistUserId()
+    if (!userId) return
+    localStorage.removeItem(userPersistStorageKey(userId))
   },
 }

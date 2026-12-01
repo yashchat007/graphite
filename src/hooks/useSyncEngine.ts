@@ -1,34 +1,37 @@
 import { useClerk } from '@clerk/react'
 import { useEffect, useRef } from 'react'
 import { isClerkClientSignedIn } from '../lib/clerk-auth-state'
-import { createDemoSeedTasks, shouldSeedDemoTasks } from '../lib/sync-bootstrap'
-import { applySyncDocument, fetchSync, getLocalSyncDocument, pushSync } from '../lib/sync-client'
+import { createDemoSeedTasks, previewAuth, shouldSeedDemoTasks } from '../lib/sync-bootstrap'
+import {
+  applyPullSyncDocument,
+  applySyncDocument,
+  fetchSync,
+  getLocalSyncDocument,
+  pushSync,
+} from '../lib/sync-client'
+import {
+  attachSyncStoreSubscription,
+  isSyncStoreSubscribed,
+  resetSyncStoreSubscription,
+} from '../lib/sync-engine-lifecycle'
+import { setSyncPushEnabled } from '../lib/sync-push-gate'
+import {
+  registerSyncPullRunner,
+  registerSyncPushRunner,
+  retrySyncSoon,
+  scheduleSyncPush,
+} from '../lib/sync-push-scheduler'
 import { useGraphiteStore } from '../store/useGraphiteStore'
 import { useSyncStore } from '../store/useSyncStore'
+import { useUserScopedHydration } from './useUserScopedHydration'
 
-const PUSH_DEBOUNCE_MS = 700
 const PULL_INTERVAL_MS = 15_000
-
-const previewAuth = import.meta.env.VITE_GRAPHITE_PREVIEW_AUTH === '1'
-
-let pushTimer: ReturnType<typeof setTimeout> | null = null
-let pushInFlight = false
-let pendingPush = false
-let tokenRetryTimer: ReturnType<typeof setTimeout> | null = null
 
 type GetTokenRef = { current: (() => Promise<string | null>) | null }
 
-function retrySyncSoon(getTokenRef: GetTokenRef) {
-  if (tokenRetryTimer) clearTimeout(tokenRetryTimer)
-  tokenRetryTimer = setTimeout(() => {
-    void flushSyncPush(getTokenRef)
-    void pullRemoteState(() => getTokenRef.current?.() ?? Promise.resolve(null), getTokenRef)
-  }, 600)
-}
-
 function applySyncResponse(
   result: Awaited<ReturnType<typeof fetchSync>>,
-  opts: { pulling: boolean },
+  opts: { pulling: boolean; postPull?: boolean },
   getTokenRef: GetTokenRef,
 ) {
   const { setSyncStatus, setLastSyncedAt, setSyncError } = useSyncStore.getState()
@@ -57,6 +60,7 @@ function applySyncResponse(
     setSyncStatus('local-only')
     setSyncError('Sync server is not fully configured.')
     setLastSyncedAt(new Date().toISOString())
+    if (opts.postPull) setSyncPushEnabled(true)
     return
   }
 
@@ -71,11 +75,16 @@ function applySyncResponse(
     setSyncStatus('local-only')
     setLastSyncedAt(new Date().toISOString())
     setSyncError(null)
+    if (opts.postPull) setSyncPushEnabled(true)
     return
   }
 
   if (result.document) {
-    applySyncDocument(result.document)
+    if (opts.postPull) {
+      applyPullSyncDocument(result.document)
+    } else {
+      applySyncDocument(result.document)
+    }
     if (opts.pulling) {
       const local = useGraphiteStore.getState()
       if (
@@ -92,21 +101,10 @@ function applySyncResponse(
   setSyncStatus('synced')
   setLastSyncedAt(new Date().toISOString())
   setSyncError(null)
-}
-
-export function scheduleSyncPush(getToken: GetTokenRef) {
-  pendingPush = true
-  if (pushTimer) clearTimeout(pushTimer)
-  pushTimer = setTimeout(() => {
-    void flushSyncPush(getToken)
-  }, PUSH_DEBOUNCE_MS)
+  if (opts.postPull) setSyncPushEnabled(true)
 }
 
 async function flushSyncPush(getTokenRef: GetTokenRef) {
-  if (pushInFlight) {
-    pendingPush = true
-    return
-  }
   const getToken = getTokenRef.current
   const { setSyncStatus, setSyncError } = useSyncStore.getState()
 
@@ -121,8 +119,6 @@ async function flushSyncPush(getTokenRef: GetTokenRef) {
     return
   }
 
-  pushInFlight = true
-  pendingPush = false
   setSyncStatus('syncing')
   setSyncError(null)
 
@@ -134,15 +130,13 @@ async function flushSyncPush(getTokenRef: GetTokenRef) {
     setSyncStatus('offline')
     setSyncError('Could not reach sync server. Will retry automatically.')
     retrySyncSoon(getTokenRef)
-  } finally {
-    pushInFlight = false
-    if (pendingPush) scheduleSyncPush(getTokenRef)
   }
 }
 
 async function pullRemoteState(
   getToken: () => Promise<string | null>,
   getTokenRef: GetTokenRef,
+  postPull = false,
 ) {
   const { setSyncStatus } = useSyncStore.getState()
 
@@ -154,7 +148,7 @@ async function pullRemoteState(
   setSyncStatus('syncing')
   try {
     const result = await fetchSync(getToken)
-    applySyncResponse(result, { pulling: true }, getTokenRef)
+    applySyncResponse(result, { pulling: true, postPull }, getTokenRef)
   } catch {
     const { setSyncStatus, setSyncError } = useSyncStore.getState()
     setSyncStatus('offline')
@@ -173,7 +167,9 @@ export function useSyncEngine() {
   const session = clerk.session
   const hydrated = useGraphiteStore((s) => s.hydrated)
   const getTokenRef = useRef<(() => Promise<string | null>) | null>(null)
-  const subscribed = useRef(false)
+  const activeUserIdRef = useRef<string | null>(null)
+
+  useUserScopedHydration()
 
   const signedIn =
     !previewAuth &&
@@ -185,6 +181,15 @@ export function useSyncEngine() {
       sessionStatus: session?.status,
       currentTaskKey: session?.currentTask?.key,
     })
+
+  const userId = clerk.user?.id ?? null
+
+  useEffect(() => {
+    registerSyncPushRunner((ref) => flushSyncPush(ref))
+    registerSyncPullRunner((ref) => {
+      void pullRemoteState(() => ref.current?.() ?? Promise.resolve(null), ref, false)
+    })
+  }, [])
 
   useEffect(() => {
     getTokenRef.current = async () => {
@@ -203,19 +208,42 @@ export function useSyncEngine() {
   }, [session])
 
   useEffect(() => {
-    if (!signedIn || !hydrated) return
+    if (userId !== activeUserIdRef.current) {
+      activeUserIdRef.current = userId
+      setSyncPushEnabled(false)
+      resetSyncStoreSubscription()
+    }
+  }, [userId])
+
+  useEffect(() => {
+    if (!signedIn || !hydrated || !userId) return
 
     useSyncStore.getState().setSyncStatus('syncing')
+    const postPull = true
     const pull = () =>
-      void pullRemoteState(() => getTokenRef.current?.() ?? Promise.resolve(null), getTokenRef)
+      void pullRemoteState(
+        () => getTokenRef.current?.() ?? Promise.resolve(null),
+        getTokenRef,
+        postPull,
+      )
 
     pull()
 
     const onVis = () => {
-      if (document.visibilityState === 'visible') pull()
+      if (document.visibilityState === 'visible') {
+        void pullRemoteState(
+          () => getTokenRef.current?.() ?? Promise.resolve(null),
+          getTokenRef,
+          false,
+        )
+      }
     }
     const onOnline = () => {
-      pull()
+      void pullRemoteState(
+        () => getTokenRef.current?.() ?? Promise.resolve(null),
+        getTokenRef,
+        false,
+      )
       scheduleSyncPush(getTokenRef)
     }
     const onOffline = () => useSyncStore.getState().setSyncStatus('offline')
@@ -226,7 +254,11 @@ export function useSyncEngine() {
 
     const interval = window.setInterval(
       () =>
-        void pullRemoteState(() => getTokenRef.current?.() ?? Promise.resolve(null), getTokenRef),
+        void pullRemoteState(
+          () => getTokenRef.current?.() ?? Promise.resolve(null),
+          getTokenRef,
+          false,
+        ),
       PULL_INTERVAL_MS,
     )
 
@@ -236,12 +268,11 @@ export function useSyncEngine() {
       window.removeEventListener('offline', onOffline)
       clearInterval(interval)
     }
-  }, [signedIn, hydrated])
+  }, [signedIn, hydrated, userId])
 
   useEffect(() => {
-    if (!signedIn || !hydrated || subscribed.current) return
-    subscribed.current = true
-    return useGraphiteStore.subscribe((state, prev) => {
+    if (!signedIn || !hydrated || !userId || isSyncStoreSubscribed()) return
+    const unsub = useGraphiteStore.subscribe((state, prev) => {
       const syncFieldsChanged =
         state.tasks !== prev.tasks ||
         state.lists !== prev.lists ||
@@ -250,5 +281,7 @@ export function useSyncEngine() {
         state.tombstones !== prev.tombstones
       if (syncFieldsChanged) scheduleSyncPush(getTokenRef)
     })
-  }, [signedIn, hydrated])
+    attachSyncStoreSubscription(unsub)
+    return unsub
+  }, [signedIn, hydrated, userId])
 }
