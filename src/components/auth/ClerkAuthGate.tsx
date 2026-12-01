@@ -110,25 +110,27 @@ function SignInShell() {
               </div>
             </div>
           </GlassCard>
-          {/*
-            Clerk hash routing expects both components mounted; only one is visible per hash.
-          */}
           <div className="auth-clerk-column w-full min-w-0 [&_.cl-rootBox]:!mx-0 [&_.cl-rootBox]:!w-full [&_.cl-rootBox]:!max-w-none [&_.cl-cardBox]:!w-full [&_.cl-cardBox]:!max-w-none [&_.cl-card]:!w-full [&_.cl-card]:!max-w-none">
-            <SignIn
-              appearance={clerkAppearance}
-              routing="hash"
-              signUpUrl={signUpUrl}
-              forceRedirectUrl={forceRedirectUrl}
-              signUpForceRedirectUrl={forceRedirectUrl}
-            />
-            <SignUp
-              appearance={clerkAppearance}
-              routing="hash"
-              signInUrl={signInUrl}
-              forceRedirectUrl={forceRedirectUrl}
-              signInForceRedirectUrl={forceRedirectUrl}
-              oauthFlow="redirect"
-            />
+            {isSignUp ? (
+              <SignUp
+                key="graphite-clerk-sign-up"
+                appearance={clerkAppearance}
+                routing="hash"
+                signInUrl={signInUrl}
+                forceRedirectUrl={forceRedirectUrl}
+                signInForceRedirectUrl={forceRedirectUrl}
+                oauthFlow="redirect"
+              />
+            ) : (
+              <SignIn
+                key="graphite-clerk-sign-in"
+                appearance={clerkAppearance}
+                routing="hash"
+                signUpUrl={signUpUrl}
+                forceRedirectUrl={forceRedirectUrl}
+                signUpForceRedirectUrl={forceRedirectUrl}
+              />
+            )}
           </div>
         </motion.div>
       </div>
