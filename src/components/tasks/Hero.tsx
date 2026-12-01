@@ -16,7 +16,7 @@ export function Hero() {
         .
       </h1>
       <p className="mt-2 max-w-xl text-sm text-muted md:text-base">
-        Tasks, focus, and the files that matter — one calm workspace.
+        Tasks and focus in one calm workspace — synced to your account.
       </p>
     </motion.div>
   )

@@ -1,5 +1,4 @@
 export const STORAGE_KEY = 'graphite-store-v2'
-export const ACCESS_KEY_STORAGE = 'graphite-access-key'
 
 export const SMART_LIST_IDS = {
   inbox: 'inbox',
@@ -16,3 +15,5 @@ export const DEFAULT_LISTS = [
   { id: 'personal', name: 'Personal' },
   { id: 'study', name: 'Study' },
 ] as const
+
+export const clerkPublishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined

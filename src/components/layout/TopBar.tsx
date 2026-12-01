@@ -1,4 +1,6 @@
+import { UserButton } from '@clerk/react'
 import { Focus, Search } from 'lucide-react'
+import { clerkAppearance } from '../../lib/clerk-appearance'
 import { useGraphiteStore } from '../../store/useGraphiteStore'
 import { SyncIndicator } from './SyncIndicator'
 import { IstClock } from './IstClock'
@@ -50,6 +52,9 @@ export function TopBar() {
             ⌘K
           </kbd>
         </button>
+        {import.meta.env.VITE_GRAPHITE_PREVIEW_AUTH !== '1' && (
+          <UserButton appearance={clerkAppearance} showName={false} />
+        )}
       </div>
     </header>
   )

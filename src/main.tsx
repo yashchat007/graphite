@@ -1,13 +1,35 @@
+import { ClerkProvider } from '@clerk/react'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.tsx'
+import { ClerkConfigError } from './components/auth/ClerkConfigError.tsx'
+import { clerkPublishableKey } from './lib/constants'
 import './styles/index.css'
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
+const root = document.getElementById('root')!
+const previewAuth = import.meta.env.VITE_GRAPHITE_PREVIEW_AUTH === '1'
+
+if (previewAuth) {
+  createRoot(root).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  )
+} else if (!clerkPublishableKey?.trim()) {
+  createRoot(root).render(
+    <StrictMode>
+      <ClerkConfigError message="VITE_CLERK_PUBLISHABLE_KEY is not set. Add it to .env.local and restart the dev server." />
+    </StrictMode>,
+  )
+} else {
+  createRoot(root).render(
+    <StrictMode>
+      <ClerkProvider publishableKey={clerkPublishableKey} afterSignOutUrl="/">
+        <App />
+      </ClerkProvider>
+    </StrictMode>,
+  )
+}
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
