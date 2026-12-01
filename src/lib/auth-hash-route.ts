@@ -9,5 +9,6 @@ export function authHashPath(hash: string): string {
 export function authHashRouteFromLocation(loc: Pick<Location, 'hash'>): 'sign-in' | 'sign-up' {
   const path = authHashPath(loc.hash)
   if (path === '/sign-up' || path === '/signup' || path.startsWith('/sign-up/')) return 'sign-up'
+  if (path === '/sign-in/sign-up' || path.startsWith('/sign-in/sign-up/')) return 'sign-up'
   return 'sign-in'
 }

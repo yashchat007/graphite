@@ -17,6 +17,7 @@ assert.equal(
   'sign-in',
   'redirect_url query must not flip route',
 )
+assert.equal(authHashRouteFromLocation({ hash: '#/sign-in/sign-up' }), 'sign-up')
 
 const lists = [
   { id: 'work', name: 'Work' },
@@ -37,14 +38,13 @@ assert.equal(shouldSeedDemoTasks(0, { seeded: false, tasksLength: 0 }), true)
 
 const gate = readFileSync(new URL('../src/components/auth/ClerkAuthGate.tsx', import.meta.url), 'utf8')
 const shell = gate.slice(gate.indexOf('function SignInShell'), gate.indexOf('function SessionTaskShell'))
-assert.ok(shell.includes('auth-clerk-pane'), 'dual Clerk panes required')
-assert.ok(shell.includes('auth-clerk-pane--hidden'), 'inactive pane must hide via CSS class')
-assert.ok(
-  /<SignIn[\s\S]*\/>\s*<\/div>[\s\S]*<SignUp/.test(shell) ||
-    /<SignUp[\s\S]*\/>\s*<\/div>[\s\S]*<SignIn/.test(shell),
-  'SignIn and SignUp must both be mounted (stable keys)',
-)
-assert.ok(shell.includes('key="graphite-clerk-sign-in"'), 'stable SignIn key')
-assert.ok(shell.includes('key="graphite-clerk-sign-up"'), 'stable SignUp key')
+assert.ok(shell.includes('<SignIn'), 'SignIn must be mounted')
+assert.equal(shell.includes('<SignUp'), false, 'SignUp must not be mounted')
+assert.equal(shell.includes('auth-clerk-pane--hidden'), false, 'no display:none panes')
+assert.ok(!shell.includes('signUpUrl='), 'SignIn must not set signUpUrl (same-card hash switch)')
+assert.ok(!shell.includes('signUpForceRedirectUrl'), 'omit signUpForceRedirectUrl on SignIn')
+
+const urls = readFileSync(new URL('../src/lib/auth-urls.ts', import.meta.url), 'utf8')
+assert.match(urls, /signInUrl: authEntry[\s\S]*signUpUrl: authEntry/)
 
 console.log('test-graphite-ux.mjs: ok')
