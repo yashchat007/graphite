@@ -32,7 +32,6 @@ if (previewAuth) {
         proxyUrl={clerkProxyUrl()}
         afterSignOutUrl="/"
         signInUrl={clerkAuthUrls().signInUrl}
-        signUpUrl={clerkAuthUrls().signUpUrl}
       >
         <App />
       </ClerkProvider>

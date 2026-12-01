@@ -17,8 +17,6 @@ assert.equal(
   'sign-in',
   'redirect_url query must not flip route',
 )
-assert.equal(authHashRouteFromLocation({ hash: '#/sign-in/sign-up' }), 'sign-up')
-
 const lists = [
   { id: 'work', name: 'Work' },
   { id: 'study', name: 'Study' },
@@ -41,10 +39,16 @@ const shell = gate.slice(gate.indexOf('function SignInShell'), gate.indexOf('fun
 assert.ok(shell.includes('<SignIn'), 'SignIn must be mounted')
 assert.equal(shell.includes('<SignUp'), false, 'SignUp must not be mounted')
 assert.equal(shell.includes('auth-clerk-pane--hidden'), false, 'no display:none panes')
-assert.ok(!shell.includes('signUpUrl='), 'SignIn must not set signUpUrl (same-card hash switch)')
+assert.ok(shell.includes('withSignUp'), 'SignIn must enable combined sign-up card')
+assert.ok(!shell.includes('signUpUrl='), 'SignIn must not set signUpUrl')
 assert.ok(!shell.includes('signUpForceRedirectUrl'), 'omit signUpForceRedirectUrl on SignIn')
+assert.ok(gate.includes('hashchange'), 'legacy #/sign-up redirect must listen for hashchange')
 
 const urls = readFileSync(new URL('../src/lib/auth-urls.ts', import.meta.url), 'utf8')
-assert.match(urls, /signInUrl: authEntry[\s\S]*signUpUrl: authEntry/)
+assert.ok(!urls.includes('signUpUrl:'), 'clerkAuthUrls must not define signUpUrl')
+
+const main = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8')
+assert.ok(main.includes('signInUrl={clerkAuthUrls().signInUrl}'))
+assert.ok(!main.includes('signUpUrl={'), 'ClerkProvider must omit signUpUrl')
 
 console.log('test-graphite-ux.mjs: ok')

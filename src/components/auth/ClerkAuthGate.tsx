@@ -10,7 +10,7 @@ import { motion } from 'framer-motion'
 import { Triangle } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { authHashPath, authHashRouteFromLocation } from '../../lib/auth-hash-route'
-import { authHashBase, clerkAuthUrls, clerkSignUpHashLocation } from '../../lib/auth-urls'
+import { authHashBase, clerkAuthUrls } from '../../lib/auth-urls'
 import { resolveClerkGatePhase } from '../../lib/clerk-auth-state'
 import { clerkAppearance } from '../../lib/clerk-appearance'
 import { GraphiteErrorBoundary } from '../feedback/GraphiteErrorBoundary'
@@ -35,16 +35,22 @@ function useAuthHashRoute(): 'sign-in' | 'sign-up' {
   return route
 }
 
-/** Legacy `#/sign-up` bookmarks → `#/sign-in/sign-up` so the lone `<SignIn />` mount can show Create account. */
-function useNormalizeLegacySignUpHash() {
+/** Legacy or stray `#/sign-up` → `#/sign-in` while `<SignIn withSignUp />` stays mounted (no loop). */
+function redirectLegacySignUpHash() {
+  const path = authHashPath(window.location.hash)
+  if (path !== '/sign-up' && !path.startsWith('/sign-up/')) return
+  const target = clerkAuthUrls().signInUrl
+  const targetHash = new URL(target).hash.toLowerCase()
+  if (window.location.hash.toLowerCase() === targetHash) return
+  window.history.replaceState(null, '', target)
+}
+
+function useLegacySignUpHashRedirect() {
   useEffect(() => {
-    const path = authHashPath(window.location.hash)
-    if (path !== '/sign-up' && !path.startsWith('/sign-up/')) return
-    const target = clerkSignUpHashLocation()
-    if (window.location.href !== target) {
-      window.history.replaceState(null, '', target)
-      window.dispatchEvent(new HashChangeEvent('hashchange'))
-    }
+    const run = () => redirectLegacySignUpHash()
+    run()
+    window.addEventListener('hashchange', run)
+    return () => window.removeEventListener('hashchange', run)
   }, [])
 }
 
@@ -94,7 +100,7 @@ function AuthStatusPanel({
 
 function SignInShell() {
   const route = useAuthHashRoute()
-  useNormalizeLegacySignUpHash()
+  useLegacySignUpHashRedirect()
   const { forceRedirectUrl } = clerkAuthUrls()
   const isSignUp = route === 'sign-up'
 
@@ -128,6 +134,7 @@ function SignInShell() {
               key="graphite-clerk-sign-in"
               appearance={clerkAppearance}
               routing="hash"
+              withSignUp
               forceRedirectUrl={forceRedirectUrl}
             />
           </div>
