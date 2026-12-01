@@ -21,6 +21,11 @@ assert.ok(menu.find((m) => m.listId === 'work' && m.disabled))
 
 assert.equal(shouldSeedDemoTasks(3, { seeded: false, tasksLength: 0 }), false)
 assert.equal(shouldSeedDemoTasks(0, { seeded: true, tasksLength: 2 }), false)
+assert.equal(shouldSeedDemoTasks(2, { seeded: false, tasksLength: 0 }), false)
+
+import { tasksAreDemoSeedsOnly } from '../src/lib/demo-seed.ts'
+assert.equal(tasksAreDemoSeedsOnly([{ id: 'seed-1' }]), true)
+assert.equal(tasksAreDemoSeedsOnly([{ id: 'seed-1' }, { id: 'real-9' }]), false)
 assert.equal(shouldSeedDemoTasks(0, { seeded: false, tasksLength: 0 }), true)
 
 console.log('test-graphite-ux.mjs: ok')

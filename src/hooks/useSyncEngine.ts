@@ -75,7 +75,7 @@ async function flushSyncPush(getTokenRef: GetTokenRef) {
   }
 }
 
-async function pullRemoteState(getToken: () => Promise<string | null>, getTokenRef: GetTokenRef) {
+async function pullRemoteState(getToken: () => Promise<string | null>) {
   const { setSyncStatus, setLastSyncedAt, setSyncError } = useSyncStore.getState()
 
   if (!navigator.onLine) {
@@ -111,7 +111,6 @@ async function pullRemoteState(getToken: () => Promise<string | null>, getTokenR
         })
       ) {
         useGraphiteStore.setState({ tasks: createDemoSeedTasks(), seeded: true })
-        scheduleSyncPush(getTokenRef)
       }
     }
     setSyncStatus('synced')
@@ -160,7 +159,7 @@ export function useSyncEngine() {
     if (!signedIn || !hydrated) return
 
     useSyncStore.getState().setSyncStatus('syncing')
-    const pull = () => void pullRemoteState(() => getTokenRef.current?.() ?? Promise.resolve(null), getTokenRef)
+    const pull = () => void pullRemoteState(() => getTokenRef.current?.() ?? Promise.resolve(null))
 
     pull()
 
@@ -178,7 +177,7 @@ export function useSyncEngine() {
     window.addEventListener('offline', onOffline)
 
     const interval = window.setInterval(
-      () => void pullRemoteState(() => getTokenRef.current?.() ?? Promise.resolve(null), getTokenRef),
+      () => void pullRemoteState(() => getTokenRef.current?.() ?? Promise.resolve(null)),
       PULL_INTERVAL_MS,
     )
 

@@ -99,6 +99,7 @@ function TaskCardBody({ task, index, sortable = true }: TaskCardProps) {
   const setEditingTaskId = useGraphiteStore((s) => s.setEditingTaskId)
   const setSelected = useGraphiteStore((s) => s.setSelectedTaskId)
   const startStopwatch = useGraphiteStore((s) => s.startStopwatch)
+  const setStopwatchFocusTask = useGraphiteStore((s) => s.setStopwatchFocusTask)
   const stopwatchFocusTaskId = useGraphiteStore((s) => s.stopwatch.focusTaskId)
   const completeTask = useGraphiteStore((s) => s.completeTask)
   const uncompleteTask = useGraphiteStore((s) => s.uncompleteTask)
@@ -168,7 +169,7 @@ function TaskCardBody({ task, index, sortable = true }: TaskCardProps) {
         }
       }}
     >
-      <motion.div layout="position">
+      <motion.div>
         <div className="flex items-start gap-3">
           <TaskCheckbox task={task} completing={completing} onComplete={handleComplete} />
 
@@ -221,6 +222,7 @@ function TaskCardBody({ task, index, sortable = true }: TaskCardProps) {
                 onClick={(e) => {
                   e.stopPropagation()
                   setSelected(task.id)
+                  setStopwatchFocusTask(task.id)
                   startStopwatch(task.id)
                 }}
                 className="focus-ring rounded-lg p-1 text-muted opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 hover:text-[#5f4fc5]"
@@ -331,12 +333,12 @@ function TaskCardBody({ task, index, sortable = true }: TaskCardProps) {
   return (
     <motion.div
       ref={setRefs}
-      layout
+      layout={false}
       style={style}
-      initial={{ opacity: 0, y: 12, scale: 0.98 }}
-      animate={{ opacity: isDragging ? 0.85 : isDone ? 0.55 : 1, y: 0, scale: 1 }}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: isDragging ? 0.85 : isDone ? 0.55 : 1, y: 0 }}
       exit={{ opacity: 0, transition: { duration: 0.12 } }}
-      transition={{ delay: Math.min(index * 0.02, 0.08), duration: 0.14, ease: 'easeOut' }}
+      transition={{ duration: 0.14, ease: 'easeOut' }}
       {...attributes}
       {...listeners}
     >

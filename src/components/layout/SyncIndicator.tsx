@@ -19,6 +19,10 @@ export function SyncIndicator() {
   const displayStatus = useSyncStore((s) => s.syncStatus)
   const spin = displayStatus === 'syncing'
 
+  if (displayStatus === 'local-only') {
+    return null
+  }
+
   if (displayStatus === 'synced') {
     return (
       <span className="group relative inline-flex h-2 w-2 shrink-0" role="status" aria-label={TOOLTIP.synced}>
