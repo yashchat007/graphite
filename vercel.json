@@ -6,7 +6,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     { "source": "/_clerk", "destination": "/api/clerk-proxy" },
-    { "source": "/_clerk/:path*", "destination": "/api/clerk-proxy/:path*" },
+    { "source": "/_clerk/:path*", "destination": "/api/clerk-proxy?path=:path*" },
     { "source": "/((?!api/)(?!_clerk).*)", "destination": "/index.html" }
   ],
   "functions": {
